@@ -105,6 +105,37 @@ class ArchitectureTest extends munit.FunSuite:
     rule.check(imported)
   }
 
+  test("named rules aggregated in a rule set: single pass, per-rule report") {
+    val suite = ArchRuleSet(
+      "example app rules",
+      (classes
+        .should:
+          in(pkg"com.example.app..web"):
+            not(access(classes in pkg"com.example.app..infra"))
+        )
+        .named("no infra from web"),
+      (classes
+        .should:
+          in(pkg"com.example.app..infra"):
+            not(access(classes in pkg"com.example.app..service"))
+        )
+        .named("no service from infra"),
+      Slices.noPackageCycles().named("no package cycles")
+    )
+    suite.checkAll(imported)
+    assertEquals(suite.checkAllEither(imported), Right(()))
+    // a violating model reports exactly which named rule failed
+    val Left(failures) = suite.checkAllEither(imported.inPackage(pkg"com.example.app..web"))
+    assert(failures.ruleNames.nonEmpty)
+    assert(failures.ruleNames.contains("no infra from web") || failures.ruleNames.contains("no service from infra"))
+  }
+
+  test("public API: @publicApi WebController is captured and not depending on @internal") {
+    val web = imported.byFullName(typeName"com.example.app.web.WebController").get
+    assert(web.annotations.contains(ClassRef("arch4s.core.publicApi")), s"annotations: ${web.annotations}")
+    arch4s.library.PublicApi.noPublicApiDependsOnInternal.check(imported)
+  }
+
   test("rules compose with and/or") {
     val noInfraFromWeb = classes.should:
       in(pkg"com.example.app..web"):

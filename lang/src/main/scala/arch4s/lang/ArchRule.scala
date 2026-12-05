@@ -17,12 +17,15 @@ final class Arch4sAssertionError(message: String) extends AssertionError(message
   *   used to order violations in reports
   * @param allowEmpty
   *   if false (default), `check` fails when the rule applied to zero classes (ArchUnit's `AllowEmptyShould`)
+  * @param name
+  *   optional short name (see [[ArchRule.named]]) used to identify the rule in aggregated rule-set reports
   */
 final case class ArchRule(
     description: String,
     evaluate: ScalaClasses => EvaluationResult,
     priority: Priority = Priority.MEDIUM,
-    allowEmpty: Boolean = false
+    allowEmpty: Boolean = false,
+    name: Option[String] = None
 )
 
 object ArchRule:
@@ -83,6 +86,12 @@ object ArchRule:
       )
 
     def as(newDescription: String): ArchRule = rule.copy(description = newDescription)
+
+    /** Gives the rule a short name, used to identify it in [[ArchRuleSet]] reports. */
+    def named(n: String): ArchRule = rule.copy(name = Some(n))
+
+    /** The name if set, else the description - how the rule is identified in reports. */
+    def ruleName: String = rule.name.getOrElse(rule.description)
 
     def asPriority(p: Priority): ArchRule = rule.copy(priority = p)
 

@@ -103,6 +103,17 @@ class TastyImporterTest extends munit.FunSuite:
     )
   }
 
+  test("@publicApi/@internal annotations are captured on classes") {
+    val api = imported.byFullName(TypeName("arch4s.importer.fixtures.pub.ApiService")).get
+    assert(api.annotations.contains(ClassRef("arch4s.core.publicApi")), s"annotations: ${api.annotations}")
+    assert(
+      api.dependencies.exists(d => d.kind == DepKind.Annotation && d.target.fullName == "arch4s.core.publicApi"),
+      s"deps: ${api.dependencies}"
+    )
+    val secret = imported.byFullName(TypeName("arch4s.importer.fixtures.pub.SecretHelper")).get
+    assert(secret.annotations.contains(ClassRef("arch4s.core.internal")), s"annotations: ${secret.annotations}")
+  }
+
   test("generic type references are captured") {
     val alpha = imported.byFullName(TypeName("arch4s.importer.fixtures.alpha.AlphaService")).get
     assert(

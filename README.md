@@ -152,6 +152,27 @@ Selectors also support `that(predicate, description)`, `and`, `or`, `annotatedWi
 `rule.allowEmptyShould` permits a rule that matched zero classes (ArchUnit's `AllowEmptyShould`);
 `rule.asPriority(p)` / `rule.as("description")` adjust an existing rule.
 
+### Named rules and rule sets
+
+Give a rule a short name with `rule.named("...")`, then aggregate rules into an `ArchRuleSet` - one import,
+one pass over the model, and the report says *which* rules were violated:
+
+```scala
+val suite = ArchRuleSet(
+  "app rules",
+  noInfraFromWeb.named("no infra from web"),
+  Slices.noPackageCycles().named("acyclic"))
+
+suite.checkAll(imported)        // throws, listing each violated rule by name with its violations
+suite.checkAllEither(imported)  // Either[RuleFailures, Unit] - structured: failures.ruleNames
+```
+
+### `@publicApi` / `@internal`
+
+`arch4s.core.publicApi` / `arch4s.core.internal` annotations (captured by the importer on classes and members)
+are checked by `arch4s.library.PublicApi` rules: `noPublicApiDependsOnInternal` (public API must not depend on
+internal code) and `internalOnlyAccessedBy(pkg"...")` (internal classes only accessed from allowed packages).
+
 ## Library rules
 
 - `Architectures.layeredArchitecture(Layer("web", "com.myapp..web"), ...)` — each layer may only depend on
@@ -168,6 +189,8 @@ Selectors also support `that(predicate, description)`, `and`, `or`, `annotatedWi
 - `Modules.noCyclicModuleDependencies(annotation)` — modules defined by a marker annotation must not
   form cycles (`Modules.modulesByAnnotation` rolls classes up to modules).
 - `GeneralCodingRules.noJavaUtilLogging` / `noJodaTime` / `noGenericExceptions`.
+- `PublicApi.noPublicApiDependsOnInternal` / `PublicApi.internalOnlyAccessedBy(pkg"...")` - `@publicApi`/
+  `@internal` checks (annotations from `arch4s.core`).
 
 ## Modules
 
@@ -208,10 +231,12 @@ Covered, mapping to ArchUnit's API:
   prohibitions), `onlyBeAccessedBy` (reverse dependencies), member-level verbs (`methods`, `fields`,
   `members`, `codeUnits`), selector predicates (`that`, `annotatedWith`, `haveNameMatching`, `withFlag`),
   single-type selection via `ClassTag` (`theClass[Foo]` as root and selector, instead of Java's `Foo.class`),
-  rule composition (`and`/`or`/`as`), `priority`, `allowEmptyShould`.
+  rule composition (`and`/`or`/`as`), `priority`, `allowEmptyShould`, optional rule names (`named`) and
+  aggregated verification via `ArchRuleSet.checkAll`/`checkAllEither` (per-rule failure report), plus
+  `checkEither` for non-throwing single-rule checks.
 - **Library**: layered/onion/hexagonal architectures, package and class cycle detection, freezing rules
   (`ViolationStore`, `TextFileViolationStore` on JVM), PlantUML dependency diagrams, Lakos metrics,
-  modules-by-annotation, general coding rules.
+  modules-by-annotation, general coding rules, `@publicApi`/`@internal` checks (`PublicApi`).
 
 ## License
 

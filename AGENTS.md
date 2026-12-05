@@ -59,6 +59,12 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
   arrays map to `scala.Int`/`scala.Array`; opaque types need `typeName"..."`
   (ClassTag erases them) and are recorded as their own deps by the importer.
   `check` throws; `checkEither` returns Either[NonEmptyViolations, Unit].
+  Rules can be named (`rule.named("...")`) and aggregated into an
+  `ArchRuleSet(name, rules...)`: `checkAll`/`checkAllEither` verify all rules
+  in one pass over the model and report which (named) rules failed.
+- `@publicApi`/`@internal` (arch4s.core annotations, captured by the importer)
+  are checked by library.PublicApi rules (noPublicApiDependsOnInternal,
+  internalOnlyAccessedBy).
 - Rules run test-framework style (no sbt plugin): tests import the compiled
   `.tasty` via `TastyImporter.importSystemProperty(...)` and call `rule.check(...)`.
   The build passes the class directory as a system property and forks the test JVM
