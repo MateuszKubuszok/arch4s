@@ -65,6 +65,11 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
 - `projectType := ProjectType.ScalaLibrary` on published modules (core, lang,
   importer, library); example/root stay `NonPublished`. Root aggregates all modules
   and enables `KubuszokRootPlugin`; CI/test aliases come from `al.commandAliases(...)`.
+- Cross-platform: `core`/`lang`/`library` build for JVM + Scala.js + Scala Native
+  (`platforms` in build.sbt; they are pure Scala, no JVM-only APIs). `importer` stays
+  JVM-only (needs `scala3-compiler` + `java.nio`), and so does `example`, whose tests
+  drive the importer. Run all axes with `sbt test`, or per axis: `ci-jvm-3`,
+  `ci-js-3`, `ci-native-3`.
 - Formatting: scalafmt (`.scalafmt.conf`, dialect scala3, braceless DSL preserved via
   `rewrite.scala3.removeOptionalBraces = false`). CI checks it; locally run
   `scalafmtAll` and `scalafmtSbt` before committing. `scalafmtOnCompile` is on locally.

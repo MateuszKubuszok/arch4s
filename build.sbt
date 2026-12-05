@@ -7,9 +7,10 @@ val scala3 = "3.9.0"
 val munitVersion = "1.3.6"
 
 val scalas = List(scala3)
-// JVM only for now: the tasty inspector runs on the JVM. The core/lang/library modules
-// are platform-agnostic; adding VirtualAxis.js / VirtualAxis.native later only extends this list.
-val platforms = List(VirtualAxis.jvm)
+// core/lang/library are pure Scala and build on all platforms. The tasty inspector needs
+// scala3-compiler and java.nio, so importer (and example, whose tests drive it) stay JVM-only.
+val platforms = List(VirtualAxis.jvm, VirtualAxis.js, VirtualAxis.native)
+val jvmOnly = List(VirtualAxis.jvm)
 
 val commonSettings = Seq(
   scalacOptions ++= Seq("-encoding", "UTF-8", "-deprecation", "-feature", "-Wvalue-discard"),
@@ -68,7 +69,7 @@ lazy val lang = (projectMatrix in file("lang"))
   .dependsOn(core)
 
 lazy val importer = (projectMatrix in file("importer"))
-  .someVariations(scalas, platforms)()
+  .someVariations(scalas, jvmOnly)()
   .settings(commonSettings)
   .settings(publishSettings)
   .settings(
@@ -97,7 +98,7 @@ lazy val library = (projectMatrix in file("library"))
   .dependsOn(core, lang)
 
 lazy val example = (projectMatrix in file("example"))
-  .someVariations(scalas, platforms)()
+  .someVariations(scalas, jvmOnly)()
   .settings(commonSettings)
   .settings(noPublishSettings)
   .settings(
