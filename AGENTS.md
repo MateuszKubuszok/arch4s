@@ -56,15 +56,16 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
   (`classes in theClass[Foo]`); overloads share erasure, so they carry
   `@targetName`. Single classes use one name, `theClass`, in two spellings:
   `theClass[com.myapp.Foo]` (macro computing the model name at compile time;
-  abstract type params fall back to a runtime ClassTag) and `theClass"com.myapp.Foo"`
+  a bare abstract type param falls back to a runtime `hearth.typename.TypeName[T]`,
+  which prints opaque types correctly - ClassTag would erase them) and `theClass"com.myapp.Foo"`
   (compile-time validated literal). Both return a `ClassRoot`
   usable as rule root (`theClass[Foo].should:`), selector (`access(theClass[Foo])`,
   `classes in theClass[Foo]`, `in(theClass"..."):` segment) and - via
   `scala.Dynamic` - member selector (`theClass[Foo].bar` is a validated
   `MethodName`, for use in `method(...)` origin restrictions). Not Java's
   `Foo.class`. Primitives and arrays map to `scala.Int`/`scala.Array`;
-  opaque types need `typeName"..."` (ClassTag erases them) and are recorded as
-  their own deps by the importer.
+  opaque types keep their own name in the theClass[T] macro (ClassTag would
+  erase them) and are recorded as their own deps by the importer.
   `check` throws; `checkEither` returns Either[NonEmptyViolations, Unit].
   Rules can be named (`rule.named("...")`) and aggregated into an
   `ArchRuleSet(name, rules...)`: `checkAll`/`checkAllEither` verify all rules

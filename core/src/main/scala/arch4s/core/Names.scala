@@ -155,6 +155,16 @@ object TypeName:
   /** Internal: used by the `typeName"..."` macro after compile-time validation. */
   def fromValidated(raw: String): TypeName = raw
 
+  /** From a runtime-printed type name (e.g. Hearth's `hearth.typename.TypeName[A].plainPrint`, used by the
+    * `theClass[A]` macro fallback for abstract type parameters): generic arguments are stripped (the model addresses
+    * erased classes: `List[Int]` -> `scala.collection.immutable.List`) and a trailing `.type` is removed (`Foo.type` ->
+    * `com.example.Foo`), then the result is validated like any runtime name.
+    */
+  def fromRuntimePrint(raw: String): TypeName =
+    val noArgs = raw.takeWhile(_ != '[')
+    val normalized = if noArgs.endsWith(".type") then noArgs.dropRight(".type".length) else noArgs
+    apply(normalized)
+
   private val primitives: Map[String, String] = Map(
     "void" -> "scala.Unit",
     "boolean" -> "scala.Boolean",

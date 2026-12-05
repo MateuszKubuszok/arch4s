@@ -2,8 +2,8 @@ package arch4s.lang
 
 import arch4s.core.*
 
-/** Exercises the compile-time validated interpolators (`pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."`)
-  * in the DSL - they are part of `arch4s.lang` and expand on every platform.
+/** Exercises the compile-time validated interpolators (`pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."`) in
+  * the DSL - they are part of `arch4s.lang` and expand on every platform.
   */
 class DslMacrosTest extends munit.FunSuite:
   private def cls(pkg: String, name: String, deps: String*): ScalaClass =
@@ -77,10 +77,12 @@ class DslMacrosTest extends munit.FunSuite:
     assertEquals(m2.value, "arch4s.lang.Widget.otherMethod")
 
     // member-restricted origin: only dependencies originating from `someMethod` count
-    val withMember = widget.copy(dependencies = List(
-      Dependency(widget.ref, Some("someMethod"), ClassRef("com.myapp.service.UserService"), DepKind.Call),
-      Dependency(widget.ref, Some("otherMethod"), ClassRef("com.myapp.infra.UserRepository"), DepKind.Call)
-    ))
+    val withMember = widget.copy(dependencies =
+      List(
+        Dependency(widget.ref, Some("someMethod"), ClassRef("com.myapp.service.UserService"), DepKind.Call),
+        Dependency(widget.ref, Some("otherMethod"), ClassRef("com.myapp.infra.UserRepository"), DepKind.Call)
+      )
+    )
     val restricted = classes.should:
       in(theClass"arch4s.lang.Widget"):
         method(theClass[Widget].someMethod):

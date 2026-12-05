@@ -117,10 +117,11 @@ Where Java ArchUnit passes `WebController.class`, use `theClass` — a macro, so
 `theClass[Foo]` computes the model name at **compile time** from the type itself: primitives map to
 `scala.Int` etc., arrays to `scala.Array`, objects to their module name, and opaque types keep their own
 name (a `ClassTag` would erase `opaque type UserId = String` to `java.lang.String`). If the type contains
-abstract type parameters — e.g. `theClass[Foo[A]]` inside a generic method or a `foreach`-built rule
-collection — the name is resolved at **runtime** from a summoned `ClassTag[T]` (Hearth's runtime-aware type
-printing uses the same mechanism): add `using ClassTag[T]` to the enclosing method; without it, `theClass[A]`
-is a compile error explaining that. The literal spelling `theClass"com.myapp.Foo"` is validated at compile
+a bare abstract type parameter — e.g. `theClass[A]` inside a generic method or a `foreach`-built rule
+collection (`theClass[Foo[A]]` still erases statically to `Foo`) — the name is resolved at **runtime** from
+Hearth's runtime-aware `hearth.typename.TypeName[T]`, derived at the call site: add
+`using hearth.typename.TypeName[T]` to the enclosing method. Unlike `ClassTag`, this also prints opaque types
+correctly (`theClass[A]` with `A = UserId` yields `...UserId`, not the erased underlying class). The literal spelling `theClass"com.myapp.Foo"` is validated at compile
 time. Both produce a `ClassRoot`, usable as a rule root, as a selector, and — via `scala.Dynamic` — for
 member selection:
 
@@ -138,9 +139,10 @@ is not checked against the imported model at compile time (that would require re
 typo simply matches no dependencies at check time.
 
 Primitives, arrays and objects are translated to their model names: `theClass[Int]` -> `scala.Int`,
-`theClass[Array[String]]` -> `scala.Array`, `theClass[Foo.type]` -> `com.example.Foo`. Opaque types are erased by
-`ClassTag`, so for them use `typeName"com.example.UserId"` (the importer records opaque types as their own
-dependency targets, not dealiased).
+`theClass[Array[String]]` -> `scala.Array`, `theClass[Foo.type]` -> `com.example.Foo`. Opaque types keep their
+own name (`theClass[UserId]` -> `com.example.UserId`, since the macro sees the opaque alias where `ClassTag`
+would erase it to the underlying class); the importer records opaque types as their own dependency targets,
+not dealiased.
 
 ### More entry points and verbs
 
@@ -149,7 +151,7 @@ noClasses.should:                       // inverted: `access` becomes a prohibit
   in(pkg"com.myapp..web"):
     access(classes in pkg"com.myapp..infra")
 
-theClass[com.myapp.web.WebController].should:   // rule about a single class (ClassTag)
+theClass[com.myapp.web.WebController].should:   // rule about a single class (macro)
   not(access(classes in pkg"com.myapp..infra"))
 
 priority(Priority.HIGH).classes.should: ...       // priorities order violations in reports
