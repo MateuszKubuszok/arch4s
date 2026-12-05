@@ -19,8 +19,8 @@ object ClassSelector:
       case None    => ClassSelector.all
 
 final case class ClassSelector(predicate: ScalaClass => Boolean, description: String):
-  /** `classes in pkg"com.myapp..web"` - the `pkg"..."` interpolator (arch4s-macros) validates the literal at compile
-    * time; `Package("...")` validates at runtime. Overloads share erasure (all opaque types are Strings), so they are
+  /** `classes in pkg"com.myapp..web"` - the `pkg"..."` interpolator validates the literal at compile time;
+    * `Package("...")` validates at runtime. Overloads share erasure (all opaque types are Strings), so they are
     * disambiguated with `@targetName`.
     */
   @targetName("inPkg")
@@ -30,7 +30,7 @@ final case class ClassSelector(predicate: ScalaClass => Boolean, description: St
       s"$description in package '${p.value}'"
     )
 
-  /** `classes in className"com.myapp.Foo"` - exact class by name. */
+  /** `classes in typeName"com.myapp.Foo"` - exact class by name. */
   @targetName("inTypeName")
   infix def in(t: TypeName): ClassSelector =
     ClassSelector(c2 => predicate(c2) && c2.ref.fullName == t.value, s"$description in type '${t.value}'")

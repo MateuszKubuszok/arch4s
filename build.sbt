@@ -5,6 +5,7 @@ import kubuszok.sbt.KubuszokPlugin.autoImport._
 // Versions (plain vals in build.sbt work on sbt 2, whose build dialect is Scala 3):
 val scala3 = "3.9.0"
 val munitVersion = "1.3.6"
+val hearthVersion = "0.4.6"
 
 val scalas = List(scala3)
 // core/lang/library are pure Scala and build on all platforms. The tasty inspector needs
@@ -67,22 +68,9 @@ lazy val core = (projectMatrix in file("core"))
     description := "Backend-agnostic architecture model for Scala 3 (classes, members, dependencies)"
   )
 
-// Compile-time name interpolators (pkg"..." etc.) are JVM-only (they run inside the compiler);
-// cross modules only see the opaque types from core. The macros project depends on lang (for
-// theClass"..." -> ClassRoot) and hosts the JVM tests that exercise DSL + macros together, which
-// keeps the project graph acyclic (lang itself must not depend on macros).
-lazy val macros = (projectMatrix in file("macros"))
-  .someVariations(scalas, jvmOnly)()
-  .settings(commonSettings)
-  .settings(publishSettings)
-  .settings(
-    name := "arch4s-macros",
-    moduleName := "arch4s-macros",
-    description := "Compile-time validated name interpolators (pkg\"...\", theClass\"...\", typeName\"...\", method\"...\") for arch4s",
-    libraryDependencies += "com.kubuszok" %% "hearth" % "0.4.6"
-  )
-  .dependsOn(core, lang)
-
+// The DSL (arch4s.lang) includes the compile-time validated interpolators (pkg"..." etc.) and the
+// theClass[T] macro. Hearth 0.4.6 is cross-published (JVM/JS/Native), so the macros live in lang itself
+// and expand on every platform - one `import arch4s.lang.*` is the whole DSL.
 lazy val lang = (projectMatrix in file("lang"))
   .someVariations(scalas, platforms)(jvmOnlySources)
   .settings(commonSettings)
@@ -90,7 +78,8 @@ lazy val lang = (projectMatrix in file("lang"))
   .settings(
     name := "arch4s-lang",
     moduleName := "arch4s-lang",
-    description := "Architecture rule engine and DSL for arch4s"
+    description := "Architecture rule engine and DSL for arch4s, incl. compile-time validated name interpolators (Hearth-based)",
+    libraryDependencies += "com.kubuszok" %% "hearth" % hearthVersion
   )
   .dependsOn(core)
 
@@ -132,10 +121,10 @@ lazy val example = (projectMatrix in file("example"))
     Test / fork := true,
     Test / javaOptions += s"-Darch4s.appClasses=${(Compile / classDirectory).value}"
   )
-  .dependsOn(core, lang, library, importer % "test->compile", macros % "test->compile")
+  .dependsOn(core, lang, library, importer % "test->compile")
 
 // ci-jvm-3, test-jvm-3, publish-local-for-tests, ... (consumed by CI); ci-release already exists (plugin)
-lazy val al = new Aliases(published = Seq(core, lang, macros, importer, library), testOnly = Seq(example))
+lazy val al = new Aliases(published = Seq(core, lang, importer, library), testOnly = Seq(example))
 
 lazy val root = project
   .in(file("."))
@@ -147,7 +136,6 @@ lazy val root = project
     name := "arch4s-root"
   )
   .aggregate(core.projectRefs *)
-  .aggregate(macros.projectRefs *)
   .aggregate(lang.projectRefs *)
   .aggregate(importer.projectRefs *)
   .aggregate(library.projectRefs *)

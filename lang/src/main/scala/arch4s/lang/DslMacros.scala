@@ -1,0 +1,134 @@
+package arch4s.lang
+
+import scala.quoted.*
+
+/** Macro implementations behind the DSL interpolators (`pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."`)
+  * and `theClass[T]`, all declared in `object dsl` (Dsl.scala). Built on Hearth's `MacroCommonsScala3` cake; the
+  * literal validation rules live in `arch4s.core.NameValidation` and are shared with the runtime smart constructors.
+  */
+final private[arch4s] class DslMacros(q: Quotes) extends hearth.MacroCommonsScala3(using q):
+  // use the native quoted Expr/Type (the Hearth cake's own Expr needs ExprCodec givens we don't need here)
+  import scala.quoted.{Expr, Type}
+  import quotes.reflect.*
+
+  // ---- literal interpolators ----
+
+  def pkgImpl(sc: Expr[StringContext], args: Expr[Seq[Any]]): Expr[arch4s.core.Package] =
+    checked(sc, "pkg", arch4s.core.NameValidation.validatePackagePattern) match
+      case Right(lit) => '{ arch4s.core.Package.fromValidated(${ Expr(lit) }) }
+      case Left(msg)  => report.errorAndAbort(msg, sc.asTerm.pos)
+
+  def theClassLiteralImpl(sc: Expr[StringContext], args: Expr[Seq[Any]]): Expr[ClassRoot] =
+    checked(sc, "theClass", arch4s.core.NameValidation.validateTypeName) match
+      case Right(lit) => '{ new ClassRoot(arch4s.core.TypeName.fromValidated(${ Expr(lit) })) }
+      case Left(msg)  => report.errorAndAbort(msg, sc.asTerm.pos)
+
+  def typeNameImpl(sc: Expr[StringContext], args: Expr[Seq[Any]]): Expr[arch4s.core.TypeName] =
+    checked(sc, "typeName", arch4s.core.NameValidation.validateTypeName) match
+      case Right(lit) => '{ arch4s.core.TypeName.fromValidated(${ Expr(lit) }) }
+      case Left(msg)  => report.errorAndAbort(msg, sc.asTerm.pos)
+
+  def methodImpl(sc: Expr[StringContext], args: Expr[Seq[Any]]): Expr[arch4s.core.MethodName] =
+    checked(sc, "method", arch4s.core.NameValidation.validateMethodName) match
+      case Right(lit) => '{ arch4s.core.MethodName.fromValidated(${ Expr(lit) }) }
+      case Left(msg)  => report.errorAndAbort(msg, sc.asTerm.pos)
+
+  // ---- theClass[T] ----
+
+  /** `theClass[T]`: for a concrete `T` the model name is computed at compile time (opaque types keep their own
+    * name - unlike `ClassTag`, which erases them; primitives map to `scala.Int` etc.; arrays to `scala.Array`;
+    * objects to their module name). If `T` contains abstract type parameters (e.g. `theClass[Foo[A]]` inside a
+    * generic method), the name is resolved at runtime from a summoned `ClassTag[T]` - the runtime-aware fallback
+    * (Hearth's `Type[T].runtimePlainPrint` uses the same mechanism for such parts) - so the enclosing method needs
+    * a `using ClassTag[T]`.
+    */
+  def theClassImpl[T: Type]: Expr[ClassRoot] =
+    staticModelName(TypeRepr.of[T]) match
+      case Some(name) => '{ new ClassRoot(arch4s.core.TypeName.fromValidated(${ Expr(name) })) }
+      case None       =>
+        scala.quoted.Expr.summon[scala.reflect.ClassTag[T]] match
+          case Some(ct) =>
+            '{ new ClassRoot(arch4s.core.TypeName.fromClassTag[T](using $ct)) }
+          case None =>
+            val shown = TypeRepr.of[T].show
+            report.errorAndAbort(
+              s"theClass[$shown]: the type is not concrete at this call site and no ClassTag is in scope - " +
+                s"add a `using ClassTag[$shown]` to the enclosing method (runtime fallback), or use the theClass\"...\" literal"
+            )
+
+  /** The dependency-model name of a type whose class is known at compile time (applied types erase their
+    * arguments, like the model does), or None for abstract types - those take the runtime `ClassTag` fallback.
+    */
+  private def staticModelName(tpe0: TypeRepr): Option[String] =
+    val sym0 = tpe0.typeSymbol
+    // check Opaque BEFORE dealias: dealiasing would erase the opaque type to its underlying class
+    if sym0.exists && sym0.flags.is(Flags.Opaque) then Some(normalizeOpaque(sym0.fullName))
+    else
+      val tpe = tpe0.dealias
+      val sym = tpe.typeSymbol
+      // a type parameter (or another symbol without a runtime class) must take the runtime ClassTag fallback
+      if sym.exists && sym.flags.is(Flags.Param) then None
+      else if sym.exists && sym.flags.is(Flags.Module) then Some(normalizeModule(sym.fullName))
+      else tpe.classSymbol.filter(_.exists).map(s => normalizeModule(s.fullName))
+
+  /** `com.example.Outer$Inner$` -> `com.example.Outer.Inner`. */
+  private def normalizeModule(fullName: String): String =
+    val noModule = if fullName.endsWith("$") then fullName.dropRight(1) else fullName
+    noModule.replace('$', '.')
+
+  /** Opaque types owned by a module have names like `com.example.Ids$.UserId`; tasty-style is `com.example.Ids.UserId`. */
+  private def normalizeOpaque(fullName: String): String =
+    normalizeModule(fullName.replace("$.", "."))
+
+  // `args` needs no separate check: a single-part StringContext implies zero interpolation arguments
+  private def checked(
+      sc: Expr[StringContext],
+      what: String,
+      validate: String => Either[arch4s.core.ValidationErrors, String]
+  ): Either[String, String] =
+    for
+      lit <- literalParts(sc).flatMap {
+        case List(single) => Right(single)
+        case other        =>
+          Left(s"""$what"..." accepts a single string literal, got ${other.size} parts - no interpolation allowed""")
+      }
+      _ <- validate(lit).left.map(errs =>
+        s"""invalid $what"..." literal "$lit":\n${errs.messages.map(m => s"  - $m").mkString("\n")}"""
+      )
+    yield lit
+
+  /** Extracts the literal parts of a `StringContext("...")` expression. The spliced `'sc` of an extension method
+    * arrives as a proxy `Ident`; unwrap it to its defining tree first. Collects string-literal leaves, robust to
+    * Inlined/Apply/varargs wrapping.
+    */
+  private def literalParts(sc: Expr[StringContext]): Either[String, List[String]] =
+    def unwrap(t: Term): Term = t match
+      case Inlined(_, _, inner) => unwrap(inner)
+      case i @ Ident(_)         => scala.util.Try(i.symbol.tree.asInstanceOf[Term]).getOrElse(i)
+      case other                => other
+    val lits = scala.collection.mutable.ListBuffer.empty[String]
+    val traverser = new TreeTraverser:
+      override def traverseTree(tree: Tree)(owner: Symbol): Unit =
+        tree match
+          case Literal(StringConstant(s)) => lits += s
+          case _                          => traverseTreeChildren(tree)(owner)
+    traverser.traverseTree(unwrap(sc.asTerm))(Symbol.spliceOwner)
+    if lits.isEmpty then Left(s"expected a string literal, term=${sc.asTerm.show}") else Right(lits.toList)
+end DslMacros
+
+private[arch4s] object DslMacros:
+  def pkgImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.Package] =
+    new DslMacros(q).pkgImpl(sc, args)
+
+  def theClassLiteralImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[ClassRoot] =
+    new DslMacros(q).theClassLiteralImpl(sc, args)
+
+  def typeNameImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.TypeName] =
+    new DslMacros(q).typeNameImpl(sc, args)
+
+  def methodImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.MethodName] =
+    new DslMacros(q).methodImpl(sc, args)
+
+  def theClassImpl[T: Type](using q: Quotes): Expr[ClassRoot] =
+    new DslMacros(q).theClassImpl[T]
+end DslMacros

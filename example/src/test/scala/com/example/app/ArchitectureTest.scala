@@ -2,8 +2,8 @@ package com.example.app
 
 import arch4s.core.*
 import arch4s.importer.TastyImporter
+import arch4s.lang.*
 import arch4s.library.{Architectures, Slices}
-import arch4s.macros.* // single import: re-exports the whole arch4s.lang DSL plus the interpolators
 import com.example.app.service.UserService
 import com.example.app.web.WebController
 

@@ -1,4 +1,4 @@
-package arch4s.macros
+package arch4s.lang
 
 import arch4s.core.*
 
@@ -29,22 +29,22 @@ class NameInterpolatorTest extends munit.FunSuite:
   test("malformed literals are compile errors, not runtime values") {
     inline def fails(inline code: String): Boolean = typeCheckErrors(code).nonEmpty
 
-    assert(fails("""import arch4s.macros.*; val x = pkg"com...web""""), "'...' must be rejected")
-    assert(fails("""import arch4s.macros.*; val x = pkg"9bad.web""""), "digit-leading segment must be rejected")
-    assert(fails("""import arch4s.macros.*; val x = pkg"""""""), "empty must be rejected")
-    assert(fails("""import arch4s.macros.*; val x = typeName"com..Foo""""), "wildcard in class name must be rejected")
-    assert(fails("""import arch4s.macros.*; val x = typeName"com.Foo!""""), "illegal char must be rejected")
-    assert(fails("""import arch4s.macros.*; val x = method"foo bar""""), "space must be rejected")
+    assert(fails("""import arch4s.lang.*; val x = pkg"com...web""""), "'...' must be rejected")
+    assert(fails("""import arch4s.lang.*; val x = pkg"9bad.web""""), "digit-leading segment must be rejected")
+    assert(fails("""import arch4s.lang.*; val x = pkg"""""""), "empty must be rejected")
+    assert(fails("""import arch4s.lang.*; val x = typeName"com..Foo""""), "wildcard in class name must be rejected")
+    assert(fails("""import arch4s.lang.*; val x = typeName"com.Foo!""""), "illegal char must be rejected")
+    assert(fails("""import arch4s.lang.*; val x = method"foo bar""""), "space must be rejected")
     assert(
-      fails("""import arch4s.macros.*; val x = theClass"com..Foo""""),
+      fails("""import arch4s.lang.*; val x = theClass"com..Foo""""),
       "wildcard in theClass literal must be rejected"
     )
     assert(
-      fails("""import arch4s.macros.*; val x = theClass"9bad.Foo""""),
+      fails("""import arch4s.lang.*; val x = theClass"9bad.Foo""""),
       "digit-leading theClass literal must be rejected"
     )
     assert(
-      fails("""import arch4s.macros.*; val s = "com.x"; val x = pkg"$s""""),
+      fails("""import arch4s.lang.*; val s = "com.x"; val x = pkg"$s""""),
       "interpolation arguments must be rejected"
     )
   }
@@ -52,14 +52,14 @@ class NameInterpolatorTest extends munit.FunSuite:
   test("well-formed literals compile cleanly") {
     inline def compiles(inline code: String): Boolean = typeCheckErrors(code).isEmpty
 
-    assert(compiles("""import arch4s.macros.*; val x = pkg"com.example..web""""))
-    assert(compiles("""import arch4s.macros.*; val x = typeName"com.example.Foo""""))
-    assert(compiles("""import arch4s.macros.*; val x = method"bar""""))
-    assert(compiles("""import arch4s.macros.*; val x = theClass"com.example.Foo""""))
+    assert(compiles("""import arch4s.lang.*; val x = pkg"com.example..web""""))
+    assert(compiles("""import arch4s.lang.*; val x = typeName"com.example.Foo""""))
+    assert(compiles("""import arch4s.lang.*; val x = method"bar""""))
+    assert(compiles("""import arch4s.lang.*; val x = theClass"com.example.Foo""""))
   }
 
   test("compile error message mentions the offending literal") {
-    val errors = typeCheckErrors("""import arch4s.macros.*; val x = pkg"com...web"""")
+    val errors = typeCheckErrors("""import arch4s.lang.*; val x = pkg"com...web"""")
     assert(errors.nonEmpty)
     val rendered = errors.map(_.toString).mkString("\n")
     assert(rendered.contains("com...web"), rendered)

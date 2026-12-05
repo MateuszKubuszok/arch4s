@@ -20,11 +20,9 @@ Add the modules to your test dependencies (Scala 3.9.0, published for JVM/Scala.
 
 ```scala
 libraryDependencies ++= Seq(
-  "com.kubuszok" %% "arch4s-lang" % "0.1.0",
+  "com.kubuszok" %% "arch4s-lang" % "0.1.0",     // DSL + compile-time validated name literals (pkg"..." etc.)
   "com.kubuszok" %% "arch4s-library" % "0.1.0",
-  "com.kubuszok" %% "arch4s-importer" % "0.1.0" % Test,
-  // compile-time validated name literals (pkg"...", typeName"...") - JVM only, test scope
-  "com.kubuszok" % "arch4s-macros_3" % "0.1.0" % Test
+  "com.kubuszok" %% "arch4s-importer" % "0.1.0" % Test // JVM only: needs scala3-compiler at runtime
 )
 
 // hand the compiled .tasty files to the forked test JVM
@@ -36,8 +34,8 @@ Then write a plain test — no runner or annotations needed:
 
 ```scala
 import arch4s.importer.TastyImporter
+import arch4s.lang.*
 import arch4s.library.*
-import arch4s.macros.* // JVM tests: single wildcard import - re-exports the whole arch4s.lang DSL + interpolators
 
 class ArchitectureTest extends munit.FunSuite:
   val imported = TastyImporter.importSystemProperty().inPackage(pkg"com.myapp..")
@@ -86,8 +84,8 @@ a rule is a plain function `ScalaClasses => EvaluationResult` (`ArchRule(descrip
 
 ### Compile-time validated names: `pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."`
 
-Selectors and segments take **opaque, validated name types** instead of raw strings. The interpolators from
-`arch4s-macros` (a JVM-only test dependency, implemented with [Hearth](https://github.com/kubuszok/hearth))
+Selectors and segments take **opaque, validated name types** instead of raw strings. The interpolators in
+`arch4s.lang` (implemented with [Hearth](https://github.com/kubuszok/hearth), cross-published for JVM/JS/Native)
 check the literal at **compile time** — a malformed name is a compile error, not a rule that silently matches
 nothing at runtime:
 
@@ -103,10 +101,9 @@ method"com.myapp.web.Foo.run"               // MethodName
 interpolator names.) Outside macro-enabled code, `Package("...")`/`TypeName("...")` construct the same
 validated values at runtime.
 
-On the JVM, use a single `import arch4s.macros.*`: it re-exports the whole `arch4s.lang` DSL, so `theClass[Foo]`
-(ClassTag) and `theClass"..."` (literal) — and likewise `method(...)` / `method"..."` — coexist as overloads.
-(Importing `arch4s.lang.*` and `arch4s.macros.*` together would make those two names ambiguous.) On Scala.js /
-Scala Native, `import arch4s.lang.*` and use `theClass[Foo]` plus the runtime smart constructors. Validation failures are structured: `fromString` returns
+A single `import arch4s.lang.*` is the whole DSL, on every platform: `theClass[Foo]` (macro) and
+`theClass"..."` (literal) — and likewise `method(...)` / `method"..."` — coexist as overloads declared in the
+same `dsl` object. Validation failures are structured: `fromString` returns
 `Either[ValidationErrors, _]` where `ValidationErrors` is a non-empty `SortedSet` of the `NameError` enum
 (`Empty`, `TripleDot`, `InvalidSegment(segment)`, `WildcardNotAllowed`) - match on structure, not on message strings.
 
@@ -114,12 +111,18 @@ Scala Native, `import arch4s.lang.*` and use `theClass[Foo]` plus the runtime sm
 package ending in `web` (`com.myapp.app.web`, ...) — zero or more segments in between. `pkg"com.myapp..web"`
 accepts `..` explicitly and rejects malformed patterns like `com.myapp...web`.
 
-### `ClassTag` instead of `Foo.class` — one name: `theClass`
+### No `Foo.class` — one name: `theClass`
 
-Where Java ArchUnit passes `WebController.class`, use a `ClassTag` — obtained implicitly. `theClass` is the
-single name for a class reference, in two spellings: `theClass[Foo]` (ClassTag) and `theClass"com.myapp.Foo"`
-(compile-time validated literal, JVM/macros). Both produce a `ClassRoot`, usable as a rule root, as a selector,
-and — via `scala.Dynamic` — for member selection:
+Where Java ArchUnit passes `WebController.class`, use `theClass` — a macro, so no `ClassTag` is needed.
+`theClass[Foo]` computes the model name at **compile time** from the type itself: primitives map to
+`scala.Int` etc., arrays to `scala.Array`, objects to their module name, and opaque types keep their own
+name (a `ClassTag` would erase `opaque type UserId = String` to `java.lang.String`). If the type contains
+abstract type parameters — e.g. `theClass[Foo[A]]` inside a generic method or a `foreach`-built rule
+collection — the name is resolved at **runtime** from a summoned `ClassTag[T]` (Hearth's runtime-aware type
+printing uses the same mechanism): add `using ClassTag[T]` to the enclosing method; without it, `theClass[A]`
+is a compile error explaining that. The literal spelling `theClass"com.myapp.Foo"` is validated at compile
+time. Both produce a `ClassRoot`, usable as a rule root, as a selector, and — via `scala.Dynamic` — for
+member selection:
 
 ```scala
 theClass[com.myapp.web.WebController].should: ...        // rule about one class
@@ -212,8 +215,7 @@ internal code) and `internalOnlyAccessedBy(pkg"...")` (internal classes only acc
 | Module | Contents | Platforms |
 |---|---|---|
 | `arch4s-core` | backend-agnostic model: `ScalaClasses`, `ScalaClass`, `Member`, `Dependency`, `PackagePattern`, opaque name types (`Package`, `TypeName`, `MethodName`) + structured `NameError` validation | JVM, JS, Native |
-| `arch4s-lang` | `ArchRule`, `EvaluationResult`, `Violation`, the DSL | JVM, JS, Native |
-| `arch4s-macros` | compile-time validated interpolators `pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."` (Hearth-based); re-exports `arch4s.lang` so one import suffices on the JVM | JVM only |
+| `arch4s-lang` | `ArchRule`, `EvaluationResult`, `Violation`, the DSL incl. compile-time validated interpolators `pkg"..."`/`theClass"..."`/`typeName"..."`/`method"..."` and the `theClass[T]` macro (Hearth-based) | JVM, JS, Native |
 | `arch4s-library` | `Architectures`, `Slices`, `Freeze`, `PlantUml`, `Metrics`, `Modules`, `GeneralCodingRules` | JVM, JS, Native |
 | `arch4s-importer` | `TastyImporter` (TASTy → model via `scala3-tasty-inspector`; needs `scala3-compiler` at runtime) | JVM only |
 | `arch4s-example` | demo app + munit architecture tests over its own `.tasty` | JVM only |
@@ -241,11 +243,11 @@ Covered, mapping to ArchUnit's API:
   `ClassFileImporter` + `ImportOptions`, TASTy files are inspected.
 - **Model**: classes with flags/annotations/parents, members with signatures and `@throws` clauses, and
   typed dependency edges (including `instanceof`) with `file:line` positions.
-- **Lang**: `classes`/`noClasses`/`theClass`, `in(pkg"...")` segments (compile-time validated via
-  arch4s-macros), `access`/`not` (permissions and
+- **Lang**: `classes`/`noClasses`/`theClass`, `in(pkg"...")` segments (compile-time validated in `arch4s.lang`
+  itself), `access`/`not` (permissions and
   prohibitions), `onlyBeAccessedBy` (reverse dependencies), member-level verbs (`methods`, `fields`,
   `members`, `codeUnits`), selector predicates (`that`, `annotatedWith`, `haveNameMatching`, `withFlag`),
-  single-type selection via `ClassTag` (`theClass[Foo]` as root and selector, instead of Java's `Foo.class`),
+  single-class selection via the `theClass[T]` macro (root and selector, instead of Java's `Foo.class`),
   rule composition (`and`/`or`/`as`), `priority`, `allowEmptyShould`, optional rule names (`named`) and
   aggregated verification via `ArchRuleSet.checkAll`/`checkAllEither` (per-rule failure report), plus
   `checkEither` for non-throwing single-rule checks.

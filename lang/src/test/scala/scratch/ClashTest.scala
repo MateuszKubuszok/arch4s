@@ -1,8 +1,8 @@
 package scratch
 
-import arch4s.macros.*
+import arch4s.lang.*
 
-/** Regression test: with a single `import arch4s.macros.*`, the ClassTag form `theClass[Foo]` and the literal
+/** Regression test: with a single `import arch4s.lang.*`, the ClassTag form `theClass[Foo]` and the literal
   * `theClass"..."` must coexist as overloads (same for `method(...)` vs `method"..."`).
   */
 class ClashTest extends munit.FunSuite:

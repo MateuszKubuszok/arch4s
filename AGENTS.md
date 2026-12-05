@@ -13,10 +13,10 @@ Multi-module sbt build (mirrors TNG/ArchUnit's separation):
 ```
 core/       arch4s-core       backend-agnostic model: ScalaClasses, ScalaClass, Member, Dependency, PackagePattern,
                               opaque name types (Package, TypeName, MethodName) + NameError/ValidationErrors + NameValidation
-lang/       arch4s-lang       ArchRule, EvaluationResult, Violation + the rule DSL (incl. `in pkg"..."` overloads
-                              and the single ClassTag entry point theClass[T])
-macros/     arch4s-macros     compile-time validated interpolators pkg"..."/theClass"..."/typeName"..."/method"..."; re-exports arch4s.lang so JVM tests use a single `import arch4s.macros.*`
-                              (Hearth-based; JVM only, runs inside the compiler)
+lang/       arch4s-lang       ArchRule, EvaluationResult, Violation + the rule DSL in `object dsl`, incl. the
+                              compile-time validated interpolators pkg"..."/theClass"..."/typeName"..."/method"..."
+                              and the theClass[T] macro (Hearth-based; Hearth is cross-published, so the macros
+                              live in lang and expand on JVM/JS/Native - one `import arch4s.lang.*` is enough)
 importer/   arch4s-importer   TastyImporter: .tasty files (dirs/jars) -> core model, via scala3-tasty-inspector
 library/    arch4s-library    ready-made rules: Slices.noPackageCycles, Architectures.layeredArchitecture
 example/    arch4s-example    demo app + munit ArchitectureTest running rules against its own .tasty
@@ -33,7 +33,7 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
 - Rule DSL uses context functions and braceless syntax (no `_.` lambdas):
 
   ```scala
-  import arch4s.macros.*   // single import on the JVM: DSL + pkg"..."/theClass"..."/typeName"..."/method"..."
+  import arch4s.lang.*     // the whole DSL incl. pkg"..."/theClass"..."/typeName"..."/method"..."
 
   val rule = classes.should:
     in(pkg"com.myapp..web"):
@@ -46,16 +46,18 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
   The DSL verbs (`in`, `access`, `not`) are top-level defs with a
   `using RuleScope` parameter filled by the `should` block's context function -
   that is what makes them callable bare inside the block. Braces form works too.
-  `pkg"..."`/`typeName"..."` are macro interpolators from arch4s-macros that
-  validate the literal at compile time; `Package("...")`/`TypeName("...")`
+  `pkg"..."`/`theClass"..."`/`typeName"..."`/`method"..."` are macro interpolators in
+  arch4s.lang (object dsl) that validate the literal at compile time;
+  `Package("...")`/`TypeName("...")`
   construct the same validated values at runtime (failures are a non-empty
   sorted set of the NameError enum). `..` in a
   package pattern is the ArchUnit wildcard (any number of segments).
   `in` is overloaded on the opaque types `Package`/`TypeName`/`ClassesRoot`
   (`classes in theClass[Foo]`); overloads share erasure, so they carry
   `@targetName`. Single classes use one name, `theClass`, in two spellings:
-  `theClass[com.myapp.Foo]` (ClassTag) and `theClass"com.myapp.Foo"`
-  (compile-time validated literal, arch4s-macros). Both return a `ClassRoot`
+  `theClass[com.myapp.Foo]` (macro computing the model name at compile time;
+  abstract type params fall back to a runtime ClassTag) and `theClass"com.myapp.Foo"`
+  (compile-time validated literal). Both return a `ClassRoot`
   usable as rule root (`theClass[Foo].should:`), selector (`access(theClass[Foo])`,
   `classes in theClass[Foo]`, `in(theClass"..."):` segment) and - via
   `scala.Dynamic` - member selector (`theClass[Foo].bar` is a validated

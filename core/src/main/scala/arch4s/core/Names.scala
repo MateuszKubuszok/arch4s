@@ -38,8 +38,8 @@ object ValidationErrors:
     if errors.isEmpty then None else Some(ValidationErrors(SortedSet.from(errors)))
 
 /** Validation rules for name literals, shared by the runtime smart constructors below and by the compile-time
-  * interpolators in `arch4s-macros` (`pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."`), so both reject
-  * exactly the same malformed names with the same structured errors.
+  * interpolators in `arch4s.lang` (`pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."`), so both reject exactly
+  * the same malformed names with the same structured errors.
   */
 object NameValidation:
 
@@ -107,8 +107,8 @@ object NameValidation:
   def validateMethodName(raw: String): Either[ValidationErrors, String] = validateTypeName(raw)
 end NameValidation
 
-/** A validated package pattern (e.g. `com.example..web`). Prefer the `pkg"..."` interpolator from `arch4s-macros`,
-  * which validates at compile time; `Package.apply` validates at runtime.
+/** A validated package pattern (e.g. `com.example..web`). Prefer the `pkg"..."` interpolator from `arch4s.lang`, which
+  * validates at compile time; `Package.apply` validates at runtime.
   */
 opaque type Package = String
 

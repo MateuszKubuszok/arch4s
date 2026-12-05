@@ -5,13 +5,11 @@ import arch4s.core.{MemberKind, MethodName, Package, ScalaClass, TypeName}
 import scala.annotation.targetName
 import scala.language.dynamics
 import scala.collection.mutable
-import scala.reflect.ClassTag
 
 object dsl:
-  /** Entry points of the rule DSL. Usage (braceless or with braces):
+  /** Entry points of the rule DSL. Usage (braceless or with braces) - one import is the whole DSL:
     * {{{
     * import arch4s.lang.*
-    * import arch4s.macros.*   // pkg"..." etc. (JVM/test scope)
     *
     * val rule = classes.should:
     *   in(pkg"com.myapp..web"):
@@ -20,14 +18,15 @@ object dsl:
     * }}}
     *
     * The body of `should` is a context function (`RuleScope ?=> Unit`), so no `_.` lambdas are needed: the DSL verbs
-    * below are top-level defs whose `using RuleScope` parameter is filled by that context function, which makes them
-    * callable bare inside the block.
+    * below are defs whose `using RuleScope` parameter is filled by that context function, which makes them callable
+    * bare inside the block.
     *
-    * Names are opaque validated types (`Package`, `TypeName`): `pkg"..."`/`typeName"..."` literals are checked at
-    * compile time by arch4s-macros, `Package("...")`/`TypeName("...")` at runtime.
+    * Names are opaque validated types (`Package`, `TypeName`): `pkg"..."`/`theClass"..."`/`typeName"..."`/
+    * `method"..."` literals are checked at compile time (macros in `DslMacros`, Hearth-based, work on JVM/JS/Native);
+    * `Package("...")`/`TypeName("...")` validate at runtime.
     *
     * Additional entry points: `noClasses.should:` (inverted - `access` becomes a prohibition),
-    * `theClass[com.x.Foo].should:` (rule about one class, via `ClassTag`), and
+    * `theClass[com.x.Foo].should:` (rule about one class - a macro, no `ClassTag` needed for concrete types), and
     * `priority(Priority.HIGH).classes.should:`.
     */
   val classes: ClassesRoot = new ClassesRoot
@@ -37,13 +36,15 @@ object dsl:
     */
   val noClasses: ClassesRoot = new ClassesRoot(invert = true)
 
-  /** Entry point and selector for a single class/type via `ClassTag` - the Scala replacement for Java's `Foo.class`:
-    * `theClass[com.x.Foo].should: ...` as a rule root, `access(theClass[com.x.Foo])` as a selector. Primitives
-    * (`theClass[Int]`), arrays (`theClass[Array[String]]`) and objects are translated to their model names
-    * (`scala.Int`, `scala.Array`, ...); for opaque types use `typeName"..."` (ClassTag erases them).
+  /** Entry point and selector for a single class/type - the Scala replacement for Java's `Foo.class`:
+    * `theClass[com.x.Foo].should: ...` as a rule root, `access(theClass[com.x.Foo])` as a selector. It is a macro (no
+    * `ClassTag` needed): for a concrete `T` the model name is computed at compile time - primitives (`theClass[Int]`),
+    * arrays (`theClass[Array[String]]`) and objects map to their model names (`scala.Int`, `scala.Array`, ...), and
+    * opaque types keep their own name (unlike `ClassTag`, which erases them). If `T` contains abstract type parameters
+    * (e.g. `theClass[Foo[A]]` in a generic method), the name is resolved at runtime from a `ClassTag[T]` (add
+    * `using ClassTag[T]` there). The literal spelling is `theClass"com.x.Foo"`.
     */
-  def theClass[T](using ct: ClassTag[T]): ClassRoot =
-    new ClassRoot(TypeName.fromClassTag[T])
+  inline def theClass[T]: ClassRoot = ${ DslMacros.theClassImpl[T] }
 
   /** Entry point to set the rule priority: `priority(Priority.HIGH).classes.should: ...`. */
   def priority(p: Priority): PriorityRoot = new PriorityRoot(p)
@@ -51,8 +52,8 @@ object dsl:
   final class PriorityRoot(p: Priority):
     def classes: ClassesRoot = new ClassesRoot(priority = p)
     def noClasses: ClassesRoot = new ClassesRoot(invert = true, priority = p)
-    def theClass[T](using ct: ClassTag[T]): ClassRoot =
-      new ClassRoot(TypeName.fromClassTag[T], priority = p)
+    inline def theClass[T]: ClassRoot =
+      new ClassRoot(dsl.theClass[T].className, priority = p)
   end PriorityRoot
 
   class ClassesRoot(
@@ -60,8 +61,8 @@ object dsl:
       className: Option[TypeName] = None,
       priority: Priority = Priority.MEDIUM
   ):
-    /** `classes in pkg"com.myapp..web"` - compile-time validated package pattern (arch4s-macros). Overloads share
-      * erasure, disambiguated with `@targetName`.
+    /** `classes in pkg"com.myapp..web"` - compile-time validated package pattern. Overloads share erasure,
+      * disambiguated with `@targetName`.
       */
     @targetName("inPkg")
     infix def in(p: Package): ClassSelector = ClassSelector.all.in(p)
@@ -166,6 +167,23 @@ object dsl:
     def negate(body: => Unit): Unit
     def withOriginKinds(kinds: Set[MemberKind])(body: RuleScope ?=> Unit): Unit
   end RuleScope
+
+  // ---- compile-time validated name literals (Hearth-based macros, impls in DslMacros.scala) ----
+  // `package"..."`/`class"..."` are not possible - `package` and `class` are Scala keywords and cannot be
+  // interpolator names - hence `pkg"..."`/`theClass"..."`.
+
+  extension (sc: StringContext)
+    /** `pkg"com.myapp..web"` - a validated [[Package]] pattern; '..' is the wildcard. Compile error if malformed. */
+    inline def pkg(args: Any*): Package = ${ DslMacros.pkgImpl('sc, 'args) }
+
+    /** `theClass"com.myapp.Foo"` - a validated [[ClassRoot]], same as `theClass[Foo]`. Compile error if malformed. */
+    inline def theClass(args: Any*): ClassRoot = ${ DslMacros.theClassLiteralImpl('sc, 'args) }
+
+    /** `typeName"com.myapp.Foo"` - a validated [[TypeName]] (generic args allowed). Compile error if malformed. */
+    inline def typeName(args: Any*): TypeName = ${ DslMacros.typeNameImpl('sc, 'args) }
+
+    /** `method"com.myapp.Foo.bar"` - a validated [[MethodName]]. Compile error if malformed. */
+    inline def method(args: Any*): MethodName = ${ DslMacros.methodImpl('sc, 'args) }
 
 end dsl
 

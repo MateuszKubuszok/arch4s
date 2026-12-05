@@ -1,11 +1,9 @@
-package arch4s.it
+package arch4s.lang
 
 import arch4s.core.*
-import arch4s.lang.Widget // named import only - a wildcard arch4s.lang.* would clash with arch4s.macros.* on `theClass`
-import arch4s.macros.* // single wildcard import: re-exports the whole arch4s.lang DSL plus the interpolators
 
-/** JVM-only: exercises the compile-time validated interpolators from arch4s-macros (`pkg"..."`, `typeName"..."`) in the
-  * DSL.
+/** Exercises the compile-time validated interpolators (`pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."`)
+  * in the DSL - they are part of `arch4s.lang` and expand on every platform.
   */
 class DslMacrosTest extends munit.FunSuite:
   private def cls(pkg: String, name: String, deps: String*): ScalaClass =
