@@ -22,7 +22,9 @@ Add the modules to your test dependencies (Scala 3.9.0, published for JVM/Scala.
 libraryDependencies ++= Seq(
   "com.kubuszok" %% "arch4s-lang" % "0.1.0",
   "com.kubuszok" %% "arch4s-library" % "0.1.0",
-  "com.kubuszok" %% "arch4s-importer" % "0.1.0" % Test
+  "com.kubuszok" %% "arch4s-importer" % "0.1.0" % Test,
+  // compile-time validated name literals (pkg"...", className"...") - JVM only, test scope
+  "com.kubuszok" % "arch4s-macros_3" % "0.1.0" % Test
 )
 
 // hand the compiled .tasty files to the forked test JVM
@@ -36,15 +38,16 @@ Then write a plain test — no runner or annotations needed:
 import arch4s.importer.TastyImporter
 import arch4s.lang.*
 import arch4s.library.*
+import arch4s.macros.*
 
 class ArchitectureTest extends munit.FunSuite:
   val imported = TastyImporter.importSystemProperty().inPackage("com.myapp..")
 
   test("web layer does not access infra directly") {
     val rule = classes.should:
-      inPackage("com.myapp..web"):
-        not(access(classes inPackage "com.myapp..infra"))
-        access(classes inPackage "com.myapp..service")
+      in(pkg"com.myapp..web"):
+        not(access(classes in pkg"com.myapp..infra"))
+        access(classes in pkg"com.myapp..service")
     rule.check(imported)
   }
 
@@ -66,13 +69,13 @@ Architecture rule violated: classes should
 ## The DSL
 
 `classes.should:` takes a **context function**, so the block reads braceless without `_.` lambdas; the verbs
-`inPackage`, `access`, `not` are resolved through its `using RuleScope` parameter:
+`in`, `access`, `not` are resolved through its `using RuleScope` parameter:
 
 ```scala
 val rule = classes.should:
-  inPackage("com.myapp..web"):        // segment: classes in this package
-    not(access(classes inPackage "com.myapp..infra"))   // prohibition
-    access(classes inPackage "com.myapp..service")      // permission ("may only access")
+  in(pkg"com.myapp..web"):                       // segment: classes in this package
+    not(access(classes in pkg"com.myapp..infra"))  // prohibition
+    access(classes in pkg"com.myapp..service")     // permission ("may only access")
 ```
 
 Semantics per segment: a dependency to a prohibited target is a violation (prohibitions also match classes
@@ -81,30 +84,60 @@ imported classes outside the segment's own package must match one of them. Rules
 a rule is a plain function `ScalaClasses => EvaluationResult` (`ArchRule(description, evaluate)`), so
 `rule.evaluate.andThen(...)` and `rule(classes)` work too.
 
-Selectors support `inPackage`, `that(predicate, description)`, `and`, `or`, `annotatedWith`,
-`haveNameMatching`, `withFlag` — e.g. `classes that (_.isCaseClass, "are case classes")`.
+### Compile-time validated names: `pkg"..."`, `className"..."`, `methodName"..."`
 
-More entry points and verbs:
+Selectors and segments take **opaque, validated name types** instead of raw strings. The interpolators from
+`arch4s-macros` (a JVM-only test dependency, implemented with [Hearth](https://github.com/kubuszok/hearth))
+check the literal at **compile time** — a malformed name is a compile error, not a rule that silently matches
+nothing at runtime:
+
+```scala
+classes in pkg"com.myapp..web"              // Package: '..' wildcard allowed
+classes in className"com.myapp.web.Foo"     // ClassName: exact class
+methodName"com.myapp.web.Foo.run"           // MethodName
+```
+
+(`package"..."`/`class"..."` are not possible — `package` and `class` are Scala keywords and cannot be
+interpolator names.) The plain-string variants (`classes inPackage "..."`, `in("...")`) still work and validate
+at runtime via `Package.apply`/`ClassName.apply`.
+
+**Why the double dots?** `..` is ArchUnit's wildcard: `com.myapp..web` matches `com.myapp.web` and any deeper
+package ending in `web` (`com.myapp.app.web`, ...) — zero or more segments in between. `pkg"com.myapp..web"`
+accepts `..` explicitly and rejects malformed patterns like `com.myapp...web`.
+
+### `ClassTag` instead of `Foo.class`
+
+Where Java ArchUnit passes `WebController.class`, use a `ClassTag` — obtained implicitly:
+
+```scala
+theClass[com.myapp.web.WebController].should: ...   // rule about one class
+access(aClass[com.myapp.infra.db.UserRepository])   // selector for one class
+```
+
+### More entry points and verbs
 
 ```scala
 noClasses.should:                       // inverted: `access` becomes a prohibition
-  inPackage("com.myapp..web"):
-    access(classes inPackage "com.myapp..infra")
+  in(pkg"com.myapp..web"):
+    access(classes in pkg"com.myapp..infra")
 
-theClass("com.myapp.web.WebController").should:   // rule about a single class
-  not(access(classes inPackage "com.myapp..infra"))
+theClass[com.myapp.web.WebController].should:   // rule about a single class (ClassTag)
+  not(access(classes in pkg"com.myapp..infra"))
 
 priority(Priority.HIGH).classes.should: ...       // priorities order violations in reports
 
 classes.should:
-  inPackage("com.myapp..domain"):
-    onlyBeAccessedBy(classes inPackage "com.myapp..service")  // reverse-dependency rule
+  in(pkg"com.myapp..domain"):
+    onlyBeAccessedBy(classes in pkg"com.myapp..service")  // reverse-dependency rule
 
 classes.should:
-  inPackage("com.myapp..web"):
+  in(pkg"com.myapp..web"):
     methods:                                // or fields / members / codeUnits
-      not(access(classes inPackage "com.myapp..infra"))
+      not(access(classes in pkg"com.myapp..infra"))
 ```
+
+Selectors also support `that(predicate, description)`, `and`, `or`, `annotatedWith`, `haveNameMatching`,
+`withFlag` — e.g. `classes that (_.isCaseClass, "are case classes")`.
 
 `rule.allowEmptyShould` permits a rule that matched zero classes (ArchUnit's `AllowEmptyShould`);
 `rule.asPriority(p)` / `rule.as("description")` adjust an existing rule.
@@ -132,6 +165,7 @@ classes.should:
 |---|---|---|
 | `arch4s-core` | backend-agnostic model: `ScalaClasses`, `ScalaClass`, `Member`, `Dependency`, `PackagePattern` | JVM, JS, Native |
 | `arch4s-lang` | `ArchRule`, `EvaluationResult`, `Violation`, the DSL | JVM, JS, Native |
+| `arch4s-macros` | compile-time validated interpolators `pkg"..."`, `className"..."`, `methodName"..."` (Hearth-based) | JVM only |
 | `arch4s-library` | `Architectures`, `Slices`, `Freeze`, `PlantUml`, `Metrics`, `Modules`, `GeneralCodingRules` | JVM, JS, Native |
 | `arch4s-importer` | `TastyImporter` (TASTy → model via `scala3-tasty-inspector`; needs `scala3-compiler` at runtime) | JVM only |
 | `arch4s-example` | demo app + munit architecture tests over its own `.tasty` | JVM only |
@@ -159,9 +193,11 @@ Covered, mapping to ArchUnit's API:
   `ClassFileImporter` + `ImportOptions`, TASTy files are inspected.
 - **Model**: classes with flags/annotations/parents, members with signatures and `@throws` clauses, and
   typed dependency edges (including `instanceof`) with `file:line` positions.
-- **Lang**: `classes`/`noClasses`/`theClass`, `inPackage` segments, `access`/`not` (permissions and
+- **Lang**: `classes`/`noClasses`/`theClass`, `in(pkg"...")` segments (compile-time validated via
+  arch4s-macros; plain-string `inPackage`/`in` still available), `access`/`not` (permissions and
   prohibitions), `onlyBeAccessedBy` (reverse dependencies), member-level verbs (`methods`, `fields`,
   `members`, `codeUnits`), selector predicates (`that`, `annotatedWith`, `haveNameMatching`, `withFlag`),
+  single-class selection via `ClassTag` (`theClass[Foo]`, `aClass[Foo]` instead of Java's `Foo.class`),
   rule composition (`and`/`or`/`as`), `priority`, `allowEmptyShould`.
 - **Library**: layered/onion/hexagonal architectures, package and class cycle detection, freezing rules
   (`ViolationStore`, `TextFileViolationStore` on JVM), PlantUML dependency diagrams, Lakos metrics,

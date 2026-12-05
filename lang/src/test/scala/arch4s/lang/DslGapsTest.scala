@@ -60,12 +60,13 @@ class DslGapsTest extends munit.FunSuite:
 
   test("member-level rules: methods/fields origin filters") {
     val a = clsWithMembers(
-      "com.myapp.a", "A",
+      "com.myapp.a",
+      "A",
       Member("m", MemberKind.Method, ClassRef("com.myapp.a.A"), "m(): Unit"),
-      Member("f", MemberKind.Val, ClassRef("com.myapp.a.A"), "f: Int"))
-    val withDeps = a.copy(dependencies = List(
-      dep("com.myapp.b.B", Some("m")),
-      dep("com.myapp.c.C", Some("f"), DepKind.FieldAccess)))
+      Member("f", MemberKind.Val, ClassRef("com.myapp.a.A"), "f: Int")
+    )
+    val withDeps =
+      a.copy(dependencies = List(dep("com.myapp.b.B", Some("m")), dep("com.myapp.c.C", Some("f"), DepKind.FieldAccess)))
     val b = cls("com.myapp.b", "B")
     val c = cls("com.myapp.c", "C")
     val m = ScalaClasses(List(withDeps, b, c))
@@ -91,7 +92,8 @@ class DslGapsTest extends munit.FunSuite:
 
   test("selector predicates: that/annotatedWith/haveNameMatching/withFlag") {
     val ann = ClassRef("com.myapp.Marker")
-    val caseCls = ScalaClass(ClassRef("com.myapp.domain.User"), "com.myapp.domain", Set(ClassFlag.Case), List(ann), Nil, Nil, Nil)
+    val caseCls =
+      ScalaClass(ClassRef("com.myapp.domain.User"), "com.myapp.domain", Set(ClassFlag.Case), List(ann), Nil, Nil, Nil)
     val plain = cls("com.myapp.domain", "Plain")
     val sel = classes
       .that(_.isCaseClass, "are case classes")

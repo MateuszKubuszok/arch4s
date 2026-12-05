@@ -28,8 +28,7 @@ private[library] object CycleFinder:
         if !index.contains(w) then
           strongConnect(w)
           low(v) = math.min(low(v), low(w))
-        else if onStack.contains(w) then
-          low(v) = math.min(low(v), index(w))
+        else if onStack.contains(w) then low(v) = math.min(low(v), index(w))
       }
       if low(v) == index(v) then
         val scc = mutable.Set[String]()
@@ -56,8 +55,7 @@ private[library] object CycleFinder:
       if cycle.isEmpty then
         graph.getOrElse(node, Set.empty).toList.sorted.filter(scc.contains).foreach { n =>
           if cycle.isEmpty then
-            if onPath.contains(n) then
-              cycle = path.drop(path.indexOf(n)).toList :+ n
+            if onPath.contains(n) then cycle = path.drop(path.indexOf(n)).toList :+ n
             else
               path += n
               onPath += n

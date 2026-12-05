@@ -67,8 +67,27 @@ lazy val core = (projectMatrix in file("core"))
     description := "Backend-agnostic architecture model for Scala 3 (classes, members, dependencies)"
   )
 
+// Compile-time name interpolators (pkg"..." etc.) are JVM-only (they run inside the compiler);
+// cross modules only see the opaque types from core. JVM test axes get the macros project on
+// their test classpath so tests can use the interpolators.
+lazy val macros = (projectMatrix in file("macros"))
+  .someVariations(scalas, jvmOnly)()
+  .settings(commonSettings)
+  .settings(publishSettings)
+  .settings(
+    name := "arch4s-macros",
+    moduleName := "arch4s-macros",
+    description := "Compile-time validated name interpolators (pkg\"...\", className\"...\", methodName\"...\") for arch4s",
+    libraryDependencies += "com.kubuszok" %% "hearth" % "0.4.6"
+  )
+  .dependsOn(core)
+
+val macrosTestDep = MatrixAction
+  .ForPlatform(VirtualAxis.jvm)
+  .Configure(_.dependsOn(LocalProject("macros") % "test->compile"))
+
 lazy val lang = (projectMatrix in file("lang"))
-  .someVariations(scalas, platforms)()
+  .someVariations(scalas, platforms)(jvmOnlySources, macrosTestDep)
   .settings(commonSettings)
   .settings(publishSettings)
   .settings(
@@ -116,10 +135,10 @@ lazy val example = (projectMatrix in file("example"))
     Test / fork := true,
     Test / javaOptions += s"-Darch4s.appClasses=${(Compile / classDirectory).value}"
   )
-  .dependsOn(core, lang, library, importer % "test->compile")
+  .dependsOn(core, lang, library, importer % "test->compile", macros % "test->compile")
 
 // ci-jvm-3, test-jvm-3, publish-local-for-tests, ... (consumed by CI); ci-release already exists (plugin)
-lazy val al = new Aliases(published = Seq(core, lang, importer, library), testOnly = Seq(example))
+lazy val al = new Aliases(published = Seq(core, lang, macros, importer, library), testOnly = Seq(example))
 
 lazy val root = project
   .in(file("."))
@@ -131,6 +150,7 @@ lazy val root = project
     name := "arch4s-root"
   )
   .aggregate(core.projectRefs *)
+  .aggregate(macros.projectRefs *)
   .aggregate(lang.projectRefs *)
   .aggregate(importer.projectRefs *)
   .aggregate(library.projectRefs *)

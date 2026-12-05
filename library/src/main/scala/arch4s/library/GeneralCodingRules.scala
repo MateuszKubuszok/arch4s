@@ -2,8 +2,8 @@ package arch4s.library
 
 import arch4s.lang.*
 
-/** General coding rules, the equivalent of ArchUnit's `GeneralCodingRules`.
-  * Each rule is expressed with the standard DSL: a top-level prohibition.
+/** General coding rules, the equivalent of ArchUnit's `GeneralCodingRules`. Each rule is expressed with the standard
+  * DSL: a top-level prohibition.
   */
 object GeneralCodingRules:
 
@@ -17,13 +17,19 @@ object GeneralCodingRules:
     classes.should:
       not(access(classes inPackage "org.joda.time.."))
 
-  /** No class may reference the generic exception types directly in signatures/throws
-    * (throw/catch specific exception types instead). Approximation: any dependency edge
-    * to those classes.
+  /** No class may reference the generic exception types directly in signatures/throws (throw/catch specific exception
+    * types instead). Approximation: any dependency edge to those classes.
     */
   val noGenericExceptions: ArchRule =
     classes.should:
-      not(access(classes that (c =>
-        Set("java.lang.Exception", "java.lang.RuntimeException", "java.lang.Throwable", "java.lang.Error")
-          .contains(c.name), "is a generic exception type")))
+      not(
+        access(
+          classes that (
+            c =>
+              Set("java.lang.Exception", "java.lang.RuntimeException", "java.lang.Throwable", "java.lang.Error")
+                .contains(c.name),
+            "is a generic exception type"
+          )
+        )
+      )
 end GeneralCodingRules

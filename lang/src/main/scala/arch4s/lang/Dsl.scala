@@ -1,8 +1,10 @@
 package arch4s.lang
 
-import arch4s.core.{MemberKind, ScalaClass}
+import arch4s.core.{ClassName, MemberKind, Package, ScalaClass}
 
+import scala.annotation.targetName
 import scala.collection.mutable
+import scala.reflect.ClassTag
 
 /** Entry points of the rule DSL. Usage (braceless or with braces):
   * {{{
@@ -31,6 +33,15 @@ val noClasses: ClassesRoot = new ClassesRoot(invert = true)
 /** Entry point for a rule about a single class: `theClass("com.x.Foo").should: ...`. */
 def theClass(fullName: String): ClassesRoot = new ClassesRoot(className = Some(fullName))
 
+/** Entry point for a rule about a single class via `ClassTag` - the Scala replacement for Java's `Foo.class`:
+  * `theClass[com.x.Foo].should: ...`.
+  */
+def theClass[T](using ct: ClassTag[T]): ClassesRoot = theClass(ClassName.fromClassTag[T].value)
+
+/** Selector for a single class via `ClassTag`: `access(aClass[com.x.Foo])` or `classes in aClass[com.x.Foo]`.
+  */
+def aClass[T](using ct: ClassTag[T]): ClassSelector = ClassSelector.aClass[T]
+
 /** Entry point to set the rule priority: `priority(Priority.HIGH).classes.should: ...`. */
 def priority(p: Priority): PriorityRoot = new PriorityRoot(p)
 
@@ -48,6 +59,16 @@ final class ClassesRoot(
   infix def inPackage(pattern: String): ClassSelector =
     ClassSelector.all.inPackage(pattern)
 
+  /** `classes in pkg"com.myapp..web"` - compile-time validated package pattern (arch4s-macros). Overloads share
+    * erasure, disambiguated with `@targetName`.
+    */
+  @targetName("inPkg")
+  infix def in(p: Package): ClassSelector = ClassSelector.all.in(p)
+
+  /** `classes in className"com.myapp.Foo"` - exact class by name. */
+  @targetName("inClassName")
+  infix def in(c: ClassName): ClassSelector = ClassSelector.all.in(c)
+
   def that(p: ScalaClass => Boolean, predicateDescription: String): ClassSelector =
     ClassSelector.all.that(p, predicateDescription)
 
@@ -62,6 +83,18 @@ def inPackage(pattern: String)(body: RuleScope ?=> Unit)(using s: RuleScope): Un
 
 def inClass(fullName: String)(body: RuleScope ?=> Unit)(using s: RuleScope): Unit =
   s.inClassSegment(fullName)(body)
+
+/** Segment verb with a compile-time validated pattern: `in pkg"com.myapp..web": ...`. Overloads share erasure,
+  * disambiguated with `@targetName`.
+  */
+@targetName("inPkg")
+def in(p: Package)(body: RuleScope ?=> Unit)(using s: RuleScope): Unit =
+  s.inPackageSegment(p.value)(body)
+
+/** Segment verb for one exact class: `in className"com.myapp.Foo": ...`. */
+@targetName("inClassName")
+def in(c: ClassName)(body: RuleScope ?=> Unit)(using s: RuleScope): Unit =
+  s.inClassSegment(c.value)(body)
 
 def access(target: ClassSelector)(using s: RuleScope): Unit =
   s.registerAccess(Directive(target, s.currentOriginKinds))

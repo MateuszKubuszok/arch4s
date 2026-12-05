@@ -8,8 +8,8 @@ trait ViolationStore:
   def load(): Set[String]
   def save(keys: Set[String]): Unit
 
-/** Freezing rules, the equivalent of ArchUnit's `FreezingArchRule`: violations already
-  * present in the store are tolerated; only new violations fail the check.
+/** Freezing rules, the equivalent of ArchUnit's `FreezingArchRule`: violations already present in the store are
+  * tolerated; only new violations fail the check.
   */
 object Freeze:
 
@@ -20,7 +20,8 @@ object Freeze:
       classes =>
         val result = rule.evaluate(classes)
         val frozen = store.load()
-        result.copy(violations = result.violations.filterNot(v => frozen(v.key))),
+        result.copy(violations = result.violations.filterNot(v => frozen(v.key)))
+      ,
       priority = rule.priority,
       allowEmpty = rule.allowEmpty
     )

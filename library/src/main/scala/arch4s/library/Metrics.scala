@@ -2,8 +2,8 @@ package arch4s.library
 
 import arch4s.core.ScalaClasses
 
-/** Dependency metrics, a subset of ArchUnit's `library.metrics` (Lakos-style), computed
-  * over the class-level dependency graph of the model.
+/** Dependency metrics, a subset of ArchUnit's `library.metrics` (Lakos-style), computed over the class-level dependency
+  * graph of the model.
   */
 object Metrics:
 
@@ -15,8 +15,8 @@ object Metrics:
       cyclicDependencies: Int
   )
 
-  /** Computes Lakos-style metrics: node/edge counts, SCC count (Tarjan) and the number of
-    * edges inside cyclic strongly connected components.
+  /** Computes Lakos-style metrics: node/edge counts, SCC count (Tarjan) and the number of edges inside cyclic strongly
+    * connected components.
     */
   def lakos(model: ScalaClasses): LakosMetrics =
     val names = model.classes.map(_.ref.fullName).toSet
@@ -50,8 +50,7 @@ object Metrics:
         if !index.contains(w) then
           strongConnect(w)
           low(v) = math.min(low(v), low(w))
-        else if onStack.contains(w) then
-          low(v) = math.min(low(v), index(w))
+        else if onStack.contains(w) then low(v) = math.min(low(v), index(w))
       }
       if low(v) == index(v) then
         count += 1

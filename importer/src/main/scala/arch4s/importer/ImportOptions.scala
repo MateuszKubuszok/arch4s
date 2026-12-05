@@ -4,8 +4,8 @@ import arch4s.core.{PackagePattern, ScalaClasses}
 
 /** Filters what gets imported (the equivalent of ArchUnit's `ImportOption`s).
   *
-  * Path filters apply while scanning directories/files; package filters apply to the
-  * resulting model, so they also cover classes coming from jars.
+  * Path filters apply while scanning directories/files; package filters apply to the resulting model, so they also
+  * cover classes coming from jars.
   */
 final case class ImportOptions(
     includeJars: Boolean = true,

@@ -11,8 +11,12 @@ on the JVM in tests).
 Multi-module sbt build (mirrors TNG/ArchUnit's separation):
 
 ```
-core/       arch4s-core       backend-agnostic model: ScalaClasses, ScalaClass, Member, Dependency, PackagePattern
-lang/       arch4s-lang       ArchRule, EvaluationResult, Violation + the rule DSL
+core/       arch4s-core       backend-agnostic model: ScalaClasses, ScalaClass, Member, Dependency, PackagePattern,
+                              opaque name types (Package, ClassName, MethodName) + NameValidation
+lang/       arch4s-lang       ArchRule, EvaluationResult, Violation + the rule DSL (incl. `in pkg"..."` overloads
+                              and ClassTag entry points theClass[T]/aClass[T])
+macros/     arch4s-macros     compile-time validated interpolators pkg"..."/className"..."/methodName"..."
+                              (Hearth-based; JVM only, runs inside the compiler)
 importer/   arch4s-importer   TastyImporter: .tasty files (dirs/jars) -> core model, via scala3-tasty-inspector
 library/    arch4s-library    ready-made rules: Slices.noPackageCycles, Architectures.layeredArchitecture
 example/    arch4s-example    demo app + munit ArchitectureTest running rules against its own .tasty
@@ -30,18 +34,26 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
 
   ```scala
   import arch4s.lang.*
+  import arch4s.macros.*   // pkg"..." etc. (JVM/test scope only)
 
   val rule = classes.should:
-    inPackage("com.myapp..web"):
-      not(access(classes inPackage "com.myapp..infra"))
-      access(classes inPackage "com.myapp..service")
+    in(pkg"com.myapp..web"):
+      not(access(classes in pkg"com.myapp..infra"))
+      access(classes in pkg"com.myapp..service")
 
   rule.check(importedClasses)
   ```
 
-  The DSL verbs (`inPackage`, `access`, `not`) are top-level defs with a
+  The DSL verbs (`in`, `access`, `not`) are top-level defs with a
   `using RuleScope` parameter filled by the `should` block's context function -
   that is what makes them callable bare inside the block. Braces form works too.
+  `pkg"..."`/`className"..."` are macro interpolators from arch4s-macros that
+  validate the literal at compile time; plain-string `inPackage("...")` /
+  `in("...")` remain available (runtime-validated via `Package.apply`). `..` in a
+  package pattern is the ArchUnit wildcard (any number of segments).
+  `in` is overloaded on the opaque types `Package`/`ClassName`; overloads share
+  erasure, so they carry `@targetName`. Single classes go through `ClassTag`:
+  `theClass[com.myapp.Foo]` / `aClass[com.myapp.Foo]` (not `Foo.class`).
 - Rules run test-framework style (no sbt plugin): tests import the compiled
   `.tasty` via `TastyImporter.importSystemProperty(...)` and call `rule.check(...)`.
   The build passes the class directory as a system property and forks the test JVM
@@ -51,8 +63,10 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
   the `.tasty` files (pinned via `scalaVersion`).
 - No per-file license headers (the LICENSE file covers the repo). Package `arch4s.*`
   for library modules (`com.example.*` in example/).
-- Keep the importer the only backend-specific module; core/lang/library must not
-  depend on `scala.quoted`.
+- Keep the importer and macros backend-specific: core/lang/library must not
+  depend on `scala.quoted` or Hearth; only `macros/` (JVM-only) implements the
+  interpolators, and JVM test axes get it on the test classpath (`macrosTestDep`
+  in build.sbt).
 
 ## Build / publishing conventions (sbt-kubuszok)
 
@@ -63,12 +77,14 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
 - Versioning comes from git tags (sbt-git): a tag on HEAD = release, otherwise
   SNAPSHOT. Release with `sbt ci-release` (never add a custom `ci-release` alias).
 - `projectType := ProjectType.ScalaLibrary` on published modules (core, lang,
-  importer, library); example/root stay `NonPublished`. Root aggregates all modules
-  and enables `KubuszokRootPlugin`; CI/test aliases come from `al.commandAliases(...)`.
+  macros, importer, library); example/root stay `NonPublished`. Root aggregates all
+  modules and enables `KubuszokRootPlugin`; CI/test aliases come from
+  `al.commandAliases(...)`.
 - Cross-platform: `core`/`lang`/`library` build for JVM + Scala.js + Scala Native
   (`platforms` in build.sbt; they are pure Scala, no JVM-only APIs). `importer` stays
-  JVM-only (needs `scala3-compiler` + `java.nio`), and so does `example`, whose tests
-  drive the importer. Run all axes with `sbt test`, or per axis: `ci-jvm-3`,
+  JVM-only (needs `scala3-compiler` + `java.nio`), `macros` too (compiler-time only,
+  depends on Hearth), and so does `example`, whose tests drive the importer. Run all
+  axes with `sbt test`, or per axis: `ci-jvm-3`,
   `ci-js-3`, `ci-native-3`.
 - Formatting: scalafmt (`.scalafmt.conf`, dialect scala3, braceless DSL preserved via
   `rewrite.scala3.removeOptionalBraces = false`). CI checks it; locally run

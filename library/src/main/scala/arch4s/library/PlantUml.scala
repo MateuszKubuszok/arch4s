@@ -5,8 +5,8 @@ import arch4s.lang.{ArchRule, EvaluationResult, Violation}
 
 /** PlantUML-style dependency diagrams, a minimal equivalent of ArchUnit's PlantUML support.
   *
-  * Each non-empty, non-comment line of the form `A --> B` declares an allowed dependency,
-  * where `A` and `B` are package patterns (ArchUnit-style `..` wildcards allowed), e.g.:
+  * Each non-empty, non-comment line of the form `A --> B` declares an allowed dependency, where `A` and `B` are package
+  * patterns (ArchUnit-style `..` wildcards allowed), e.g.:
   * {{{
   * com.myapp..web --> com.myapp..service
   * com.myapp..service --> com.myapp..infra
@@ -33,13 +33,18 @@ object PlantUml:
   def checkDependencies(diagram: String): ArchRule =
     val edges = parseEdges(diagram)
     val description = s"package dependencies should be allowed by the PlantUML diagram (${edges.size} edges)"
-    ArchRule(description, model =>
-      val deps = model.classes
-        .flatMap(c => c.dependencies.map(d => (c.packageName, d.target.packageName)))
-        .filter { case (a, b) => a != b && model.packages.contains(b) }
-        .distinct
-      val violations = deps
-        .filterNot { case (a, b) => edges.exists { case (f, t) => PackagePattern.matches(f, a) && PackagePattern.matches(t, b) } }
-        .map { case (a, b) => Violation(s"package '$a' depends on package '$b', which the diagram does not allow") }
-      EvaluationResult(description, violations, model.classes.size))
+    ArchRule(
+      description,
+      model =>
+        val deps = model.classes
+          .flatMap(c => c.dependencies.map(d => (c.packageName, d.target.packageName)))
+          .filter { case (a, b) => a != b && model.packages.contains(b) }
+          .distinct
+        val violations = deps
+          .filterNot { case (a, b) =>
+            edges.exists { case (f, t) => PackagePattern.matches(f, a) && PackagePattern.matches(t, b) }
+          }
+          .map { case (a, b) => Violation(s"package '$a' depends on package '$b', which the diagram does not allow") }
+        EvaluationResult(description, violations, model.classes.size)
+    )
 end PlantUml
