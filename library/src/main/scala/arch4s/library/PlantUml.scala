@@ -1,6 +1,6 @@
 package arch4s.library
 
-import arch4s.core.{PackagePattern, ScalaClasses}
+import arch4s.core.{Package, PackagePattern, ScalaClasses}
 import arch4s.lang.{ArchRule, EvaluationResult, Violation}
 
 /** PlantUML-style dependency diagrams, a minimal equivalent of ArchUnit's PlantUML support.
@@ -18,13 +18,13 @@ object PlantUml:
   private val Edge = """^\s*\[?"?([\w.*]+?)"?\]?\s*--+>\s*\[?"?([\w.*]+?)"?\]?\s*$""".r
 
   /** Parses `A --> B` lines into (fromPattern, toPattern) pairs. */
-  def parseEdges(diagram: String): List[(String, String)] =
+  def parseEdges(diagram: String): List[(Package, Package)] =
     diagram.linesIterator
       .map(_.trim)
       .filter(l => l.nonEmpty && !l.startsWith("'") && !l.startsWith("@"))
       .flatMap { l =>
         l match
-          case Edge(from, to) => Some((from, to))
+          case Edge(from, to) => Some((Package(from), Package(to))) // validated; throws on malformed pattern
           case _              => None
       }
       .toList

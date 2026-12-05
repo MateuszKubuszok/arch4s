@@ -35,7 +35,7 @@ class RulesGapsTest extends munit.FunSuite:
       List(cls("com.app.a", "A", "com.app.b.B"), cls("com.app.b", "B", "com.app.c.C"), cls("com.app.c", "C"))
     )
     Slices.noClassCycles().check(model)
-    Slices.noClassCycles(Some("com.app..")).check(model)
+    Slices.noClassCycles(Some(Package("com.app.."))).check(model)
   }
 
   test("noClassCycles reports a concrete class cycle") {
@@ -58,19 +58,27 @@ class RulesGapsTest extends munit.FunSuite:
 
   test("onionArchitecture passes for a conforming model") {
     Architectures
-      .onionArchitecture("com.app..domain", "com.app..application", "com.app..adapters")
+      .onionArchitecture(Package("com.app..domain"), Package("com.app..application"), Package("com.app..adapters"))
       .check(onionModel(rogue = false))
   }
 
   test("onionArchitecture fails when an outside package accesses the domain") {
-    val rule = Architectures.onionArchitecture("com.app..domain", "com.app..application", "com.app..adapters")
+    val rule = Architectures.onionArchitecture(
+      Package("com.app..domain"),
+      Package("com.app..application"),
+      Package("com.app..adapters")
+    )
     val err = intercept[Arch4sAssertionError](rule.check(onionModel(rogue = true)))
     assert(err.getMessage.contains("com.app.rogue.Rogue"), err.getMessage)
     assert(err.getMessage.contains("only be accessed by"), err.getMessage)
   }
 
   test("hexagonalArchitecture fails when someone depends on the adapters") {
-    val rule = Architectures.hexagonalArchitecture("com.app..domain", "com.app..ports", "com.app..adapters")
+    val rule = Architectures.hexagonalArchitecture(
+      Package("com.app..domain"),
+      Package("com.app..ports"),
+      Package("com.app..adapters")
+    )
     val good = ScalaClasses(
       List(
         cls("com.app.domain", "User", "com.app.ports.UserPort"),
@@ -98,8 +106,8 @@ class RulesGapsTest extends munit.FunSuite:
       def load(): Set[String] = data
       def save(keys: Set[String]): Unit = data = keys
     val rule = arch4s.lang.classes.should:
-      arch4s.lang.inPackage("com.app..a"):
-        arch4s.lang.not(arch4s.lang.access(arch4s.lang.classes inPackage "com.app.."))
+      arch4s.lang.in(Package("com.app..a")):
+        arch4s.lang.not(arch4s.lang.access(arch4s.lang.classes in Package("com.app..")))
     val model1 = ScalaClasses(List(cls("com.app.a", "A", "com.app.b.B"), cls("com.app.b", "B")))
     // store the current violation, then the frozen rule passes
     Freeze.writeStore(rule, model1, store)
@@ -124,7 +132,10 @@ class RulesGapsTest extends munit.FunSuite:
       com.app.service --> com.app.infra
       @enduml
       """)
-    assertEquals(edges, List(("com.app.web", "com.app.service"), ("com.app.service", "com.app.infra")))
+    assertEquals(
+      edges,
+      List((Package("com.app.web"), Package("com.app.service")), (Package("com.app.service"), Package("com.app.infra")))
+    )
   }
 
   test("PlantUml.checkDependencies fails on dependencies the diagram does not allow") {
@@ -181,7 +192,7 @@ class RulesGapsTest extends munit.FunSuite:
         cls("com.app.other", "X")
       )
     )
-    val modules = Modules.modulesByAnnotation(model, "com.app.ModuleMarker")
+    val modules = Modules.modulesByAnnotation(model, ClassName("com.app.ModuleMarker"))
     assert(modules.contains("com.app.m1"))
     assert(modules.contains("com.app.m2"))
     assert(modules("com.app.m1").map(_.simpleName).contains("A"))
@@ -196,7 +207,7 @@ class RulesGapsTest extends munit.FunSuite:
         cls("com.app.m2", "B")
       )
     )
-    Modules.noCyclicModuleDependencies("com.app.ModuleMarker").check(acyclic)
+    Modules.noCyclicModuleDependencies(ClassName("com.app.ModuleMarker")).check(acyclic)
     val cyclic = ScalaClasses(
       List(
         annotatedCls("com.app.m1", "M1", "com.app.ModuleMarker", "com.app.m2.B"),
@@ -204,7 +215,9 @@ class RulesGapsTest extends munit.FunSuite:
         cls("com.app.m2", "B", "com.app.m1.M1")
       )
     )
-    val err = intercept[Arch4sAssertionError](Modules.noCyclicModuleDependencies("com.app.ModuleMarker").check(cyclic))
+    val err = intercept[Arch4sAssertionError](
+      Modules.noCyclicModuleDependencies(ClassName("com.app.ModuleMarker")).check(cyclic)
+    )
     assert(err.getMessage.contains("module dependency cycle"), err.getMessage)
     assert(err.getMessage.contains("com.app.m1") && err.getMessage.contains("com.app.m2"), err.getMessage)
   }

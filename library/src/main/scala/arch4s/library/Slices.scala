@@ -1,6 +1,6 @@
 package arch4s.library
 
-import arch4s.core.{PackagePattern, ScalaClasses}
+import arch4s.core.{Package, PackagePattern, ScalaClasses}
 import arch4s.lang.{ArchRule, EvaluationResult, Violation}
 
 /** Slice-based rules, the equivalent of ArchUnit's `SlicesRuleDefinition`. */
@@ -9,8 +9,8 @@ object Slices:
   /** No cyclic dependencies between packages matching `pattern` (default: all packages). Violations report one concrete
     * cycle per cyclic group, e.g. `a -> b -> c -> a`.
     */
-  def noPackageCycles(pattern: String = ".."): ArchRule =
-    val description = s"packages matching '$pattern' should not form dependency cycles"
+  def noPackageCycles(pattern: Package = Package("..")): ArchRule =
+    val description = s"packages matching '${pattern.value}' should not form dependency cycles"
     ArchRule(
       description,
       model =>
@@ -33,9 +33,9 @@ object Slices:
   /** No cyclic dependencies between classes (optionally restricted to classes in packages matching `packagePattern`).
     * Violations report one concrete cycle per cyclic group.
     */
-  def noClassCycles(packagePattern: Option[String] = None): ArchRule =
+  def noClassCycles(packagePattern: Option[Package] = None): ArchRule =
     val description = packagePattern match
-      case Some(p) => s"classes in packages matching '$p' should not form dependency cycles"
+      case Some(p) => s"classes in packages matching '${p.value}' should not form dependency cycles"
       case None    => "classes should not form dependency cycles"
     ArchRule(
       description,

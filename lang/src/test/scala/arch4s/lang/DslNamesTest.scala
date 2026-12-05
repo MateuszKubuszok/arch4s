@@ -8,7 +8,15 @@ class Widget
 class DslNamesTest extends munit.FunSuite:
   private def cls(pkg: String, name: String, deps: String*): ScalaClass =
     val ref = ClassRef(s"$pkg.$name")
-    ScalaClass(ref, pkg, Set.empty, Nil, Nil, Nil, deps.map(t => Dependency(ref, None, ClassRef(t), DepKind.Call)).toList)
+    ScalaClass(
+      ref,
+      pkg,
+      Set.empty,
+      Nil,
+      Nil,
+      Nil,
+      deps.map(t => Dependency(ref, None, ClassRef(t), DepKind.Call)).toList
+    )
 
   private val widget = cls("arch4s.lang", "Widget")
   private val service = cls("com.myapp.service", "UserService", "arch4s.lang.Widget")
@@ -20,7 +28,8 @@ class DslNamesTest extends munit.FunSuite:
       not(access(classes in Package("com.myapp..")))
     ok.check(model) // widget has no deps
     val badWidget = widget.copy(dependencies =
-      List(Dependency(widget.ref, None, ClassRef("com.myapp.service.UserService"), DepKind.Call)))
+      List(Dependency(widget.ref, None, ClassRef("com.myapp.service.UserService"), DepKind.Call))
+    )
     val bad = ScalaClasses(List(badWidget, service, web))
     val err = intercept[Arch4sAssertionError](ok.check(bad))
     assert(err.getMessage.contains("arch4s.lang.Widget"), err.getMessage)
@@ -31,11 +40,10 @@ class DslNamesTest extends munit.FunSuite:
     assert(sel.matchesClass(widget))
     assert(!sel.matchesClass(service))
     val rule = classes.should:
-      inPackage("com.myapp..web"):
+      in(Package("com.myapp..web")):
         not(access(aClass[Widget]))
     rule.check(model) // web does not access widget
-    val badWeb = web.copy(dependencies =
-      List(Dependency(web.ref, None, ClassRef("arch4s.lang.Widget"), DepKind.Call)))
+    val badWeb = web.copy(dependencies = List(Dependency(web.ref, None, ClassRef("arch4s.lang.Widget"), DepKind.Call)))
     val err = intercept[Arch4sAssertionError](rule.check(ScalaClasses(List(widget, service, badWeb))))
     assert(err.getMessage.contains("arch4s.lang.Widget"), err.getMessage)
   }

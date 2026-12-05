@@ -2,9 +2,9 @@ package arch4s.core
 
 import scala.reflect.ClassTag
 
-/** Validation rules for name literals, shared by the runtime smart constructors below and by the
-  * compile-time interpolators in `arch4s-macros` (`pkg"..."`, `className"..."`, `methodName"..."`),
-  * so both reject exactly the same malformed names.
+/** Validation rules for name literals, shared by the runtime smart constructors below and by the compile-time
+  * interpolators in `arch4s-macros` (`pkg"..."`, `className"..."`, `methodName"..."`), so both reject exactly the same
+  * malformed names.
   */
 object NameValidation:
 
@@ -13,9 +13,8 @@ object NameValidation:
       Character.isJavaIdentifierStart(s.charAt(0)) &&
       s.substring(1).forall(Character.isJavaIdentifierPart)
 
-  /** A package pattern: dot-separated identifiers where `..` is a wildcard matching any number of
-    * package segments (ArchUnit syntax, see [[PackagePattern]]). Consecutive wildcards (`....`)
-    * are rejected as almost certainly a typo.
+  /** A package pattern: dot-separated identifiers where `..` is a wildcard matching any number of package segments
+    * (ArchUnit syntax, see [[PackagePattern]]). Consecutive wildcards (`....`) are rejected as almost certainly a typo.
     */
   def validatePackagePattern(raw: String): Either[String, String] =
     if raw.isEmpty then Left("must not be empty")
@@ -41,8 +40,8 @@ object NameValidation:
   def validateMethodName(raw: String): Either[String, String] = validateClassName(raw)
 end NameValidation
 
-/** A validated package pattern (e.g. `com.example..web`). Prefer the `pkg"..."` interpolator from
-  * `arch4s-macros`, which validates at compile time; `Package.apply` validates at runtime.
+/** A validated package pattern (e.g. `com.example..web`). Prefer the `pkg"..."` interpolator from `arch4s-macros`,
+  * which validates at compile time; `Package.apply` validates at runtime.
   */
 opaque type Package = String
 
@@ -65,7 +64,11 @@ end Package
 opaque type ClassName = String
 
 object ClassName:
-  extension (c: ClassName) def value: String = c
+  extension (c: ClassName)
+    def value: String = c
+
+    /** Compares against a raw full name coming from the model (e.g. `ClassRef.fullName`). */
+    def matchesFullName(fullName: String): Boolean = c.value == fullName
 
   def fromString(raw: String): Either[String, ClassName] =
     NameValidation.validateClassName(raw).map(_ => raw)
@@ -76,9 +79,9 @@ object ClassName:
   /** Internal: used by the `className"..."` macro after compile-time validation. */
   def fromValidated(raw: String): ClassName = raw
 
-  /** From a `ClassTag` - the Scala replacement for Java's `Foo.class`: `ClassName.fromClassTag[Foo]`.
-    * The binary name is translated to a TASTy-style full name: a trailing `$` (module class) is
-    * stripped and remaining `$` (nested classes) become `.`.
+  /** From a `ClassTag` - the Scala replacement for Java's `Foo.class`: `ClassName.fromClassTag[Foo]`. The binary name
+    * is translated to a TASTy-style full name: a trailing `$` (module class) is stripped and remaining `$` (nested
+    * classes) become `.`.
     */
   def fromClassTag[T](using ct: ClassTag[T]): ClassName =
     val binary = ct.runtimeClass.getName

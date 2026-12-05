@@ -54,9 +54,9 @@ class LibraryTest extends munit.FunSuite:
       )
     )
     layeredArchitecture(
-      Layer("web", "com.app..web"),
-      Layer("service", "com.app..service"),
-      Layer("infra", "com.app..infra")
+      Layer("web", Package("com.app..web")),
+      Layer("service", Package("com.app..service")),
+      Layer("infra", Package("com.app..infra"))
     ).check(model)
   }
 
@@ -64,7 +64,7 @@ class LibraryTest extends munit.FunSuite:
     import Architectures.*
     val model =
       ScalaClasses(List(cls("com.app.web", "Web"), cls("com.app.infra", "Repo", ("com.app.web.Web", DepKind.Call))))
-    val rule = layeredArchitecture(Layer("web", "com.app..web"), Layer("infra", "com.app..infra"))
+    val rule = layeredArchitecture(Layer("web", Package("com.app..web")), Layer("infra", Package("com.app..infra")))
     val err = intercept[Arch4sAssertionError](rule.check(model))
     assert(err.getMessage.contains("com.app.infra.Repo"))
     assert(err.getMessage.contains("may only access"))

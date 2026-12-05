@@ -35,7 +35,7 @@ object Rules:
         val fwd = cls.dependencies.flatMap { dep =>
           val origin = dep.originMember.fold(cls.name)(m => s"${cls.name}.$m")
           val targetView = model
-            .byFullName(dep.target.fullName)
+            .byFullNameString(dep.target.fullName)
             .orElse(Some(ScalaClass(dep.target, dep.target.packageName, Set.empty, Nil, Nil, Nil, Nil)))
           def matchesDirective(d: Directive): Boolean =
             targetView.exists(t => d.target.matchesClass(t)) && originKindMatches(cls, dep, d.originKinds)
@@ -51,7 +51,7 @@ object Rules:
               )
             )
           else if seg.mayOnly
-            && model.byFullName(dep.target.fullName).isDefined
+            && model.byFullNameString(dep.target.fullName).isDefined
             && !seg.matchesPackage(dep.target.packageName)
             && !seg.permissions.exists(matchesDirective)
           then

@@ -12,12 +12,12 @@ import scala.quoted.*
   * val m:   MethodName  = methodName"com.myapp.Foo.bar"
   * }}}
   *
-  * A malformed literal (bad segment, `...`, interpolation arguments, ...) is a **compile error**,
-  * not a runtime surprise. Note: `package"..."` / `class"..."` are not possible - `package` and
-  * `class` are Scala keywords and cannot be interpolator names - hence `pkg"..."`/`className"..."`.
+  * A malformed literal (bad segment, `...`, interpolation arguments, ...) is a **compile error**, not a runtime
+  * surprise. Note: `package"..."` / `class"..."` are not possible - `package` and `class` are Scala keywords and cannot
+  * be interpolator names - hence `pkg"..."`/`className"..."`.
   *
-  * Implemented with Hearth (see `NameMacros`); the validation rules live in
-  * `arch4s.core.NameValidation` and are shared with the runtime smart constructors.
+  * Implemented with Hearth (see `NameMacros`); the validation rules live in `arch4s.core.NameValidation` and are shared
+  * with the runtime smart constructors.
   */
 extension (sc: StringContext)
   inline def pkg(args: Any*): Package = ${ NameMacros.pkgImpl('sc, 'args) }

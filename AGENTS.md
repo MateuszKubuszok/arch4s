@@ -48,8 +48,8 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
   `using RuleScope` parameter filled by the `should` block's context function -
   that is what makes them callable bare inside the block. Braces form works too.
   `pkg"..."`/`className"..."` are macro interpolators from arch4s-macros that
-  validate the literal at compile time; plain-string `inPackage("...")` /
-  `in("...")` remain available (runtime-validated via `Package.apply`). `..` in a
+  validate the literal at compile time; `Package("...")`/`ClassName("...")`
+  construct the same validated values at runtime. `..` in a
   package pattern is the ArchUnit wildcard (any number of segments).
   `in` is overloaded on the opaque types `Package`/`ClassName`; overloads share
   erasure, so they carry `@targetName`. Single classes go through `ClassTag`:

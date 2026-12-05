@@ -1,13 +1,14 @@
 package arch4s.library
 
+import arch4s.core.Package
 import arch4s.lang.{ArchRule, ClassSelector, Directive, Rules, SegmentSpec}
 
 /** Ready-made architecture styles, the equivalent of ArchUnit's `Architectures`. */
 object Architectures:
 
-  final case class Layer(name: String, packagePattern: String):
+  final case class Layer(name: String, packagePattern: Package):
     def selector: ClassSelector =
-      ClassSelector.all.inPackage(packagePattern)
+      ClassSelector.all.in(packagePattern)
 
     def directive: Directive = Directive(selector)
 
@@ -16,7 +17,7 @@ object Architectures:
     *
     * {{{
     * val rule = layeredArchitecture(
-    *   Layer("web", "com.myapp..web"),
+    *   Layer("web", Package("com.myapp..web")),
     *   Layer("service", "com.myapp..service"),
     *   Layer("infra", "com.myapp..infra"))
     * }}}
@@ -34,12 +35,12 @@ object Architectures:
     *   - application may only depend on domain, and only be accessed by adapters
     *   - adapters may depend on domain and application
     */
-  def onionArchitecture(domain: String, application: String, adapters: String): ArchRule =
-    val d = ClassSelector.all.inPackage(domain)
-    val a = ClassSelector.all.inPackage(application)
-    val ad = ClassSelector.all.inPackage(adapters)
+  def onionArchitecture(domain: Package, application: Package, adapters: Package): ArchRule =
+    val d = ClassSelector.all.in(domain)
+    val a = ClassSelector.all.in(application)
+    val ad = ClassSelector.all.in(adapters)
     Rules.segments(
-      s"onion architecture: $domain -> $application -> $adapters",
+      s"onion architecture: ${domain.value} -> ${application.value} -> ${adapters.value}",
       List(
         SegmentSpec(Some(domain), mayOnly = true, onlyBeAccessedBy = List(a, ad), checkReverse = true),
         SegmentSpec(
@@ -59,12 +60,12 @@ object Architectures:
     *   - ports may only be accessed by domain and adapters
     *   - adapters may depend on domain and ports, and must not be accessed by anyone
     */
-  def hexagonalArchitecture(domain: String, ports: String, adapters: String): ArchRule =
-    val d = ClassSelector.all.inPackage(domain)
-    val p = ClassSelector.all.inPackage(ports)
-    val ad = ClassSelector.all.inPackage(adapters)
+  def hexagonalArchitecture(domain: Package, ports: Package, adapters: Package): ArchRule =
+    val d = ClassSelector.all.in(domain)
+    val p = ClassSelector.all.in(ports)
+    val ad = ClassSelector.all.in(adapters)
     Rules.segments(
-      s"hexagonal architecture: ports <- $domain, ports <- $adapters",
+      s"hexagonal architecture: ports <- ${domain.value}, ports <- ${adapters.value}",
       List(
         SegmentSpec(Some(domain), permissions = List(Directive(p)), mayOnly = true),
         SegmentSpec(Some(ports), mayOnly = true, onlyBeAccessedBy = List(d, ad), checkReverse = true),

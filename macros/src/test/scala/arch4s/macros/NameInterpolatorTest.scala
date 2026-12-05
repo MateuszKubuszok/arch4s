@@ -9,11 +9,11 @@ class NameInterpolatorTest extends munit.FunSuite:
   test("pkg\"...\" produces a Package usable with PackagePattern") {
     val p: Package = pkg"com.example..web"
     assertEquals(p.value, "com.example..web")
-    assert(PackagePattern.matches(p.value, "com.example.web"))
-    assert(PackagePattern.matches(p.value, "com.example.app.web"))
-    assert(!PackagePattern.matches(p.value, "com.example.infra"))
+    assert(PackagePattern.matches(p, "com.example.web"))
+    assert(PackagePattern.matches(p, "com.example.app.web"))
+    assert(!PackagePattern.matches(p, "com.example.infra"))
     assertEquals(pkg"..".value, "..")
-    assert(PackagePattern.matches(pkg"..".value, "anything.at.all"))
+    assert(PackagePattern.matches(pkg"..", "anything.at.all"))
   }
 
   test("className\"...\" and methodName\"...\" produce validated names") {

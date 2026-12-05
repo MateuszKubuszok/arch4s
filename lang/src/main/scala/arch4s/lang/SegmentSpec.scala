@@ -1,6 +1,6 @@
 package arch4s.lang
 
-import arch4s.core.{MemberKind, PackagePattern, ScalaClass}
+import arch4s.core.{ClassName, MemberKind, Package, PackagePattern, ScalaClass}
 
 /** One access directive inside a segment: dependencies to `target` are allowed (`permissions`) or forbidden
   * (`prohibitions`). `originKinds` restricts the directive to dependencies originating from members of those kinds
@@ -23,8 +23,8 @@ end Directive
   *     non-empty.
   */
 final case class SegmentSpec(
-    pattern: Option[String],
-    className: Option[String] = None,
+    pattern: Option[Package],
+    className: Option[ClassName] = None,
     permissions: List[Directive] = Nil,
     prohibitions: List[Directive] = Nil,
     onlyBeAccessedBy: List[ClassSelector] = Nil,
@@ -35,12 +35,15 @@ final case class SegmentSpec(
     mayOnly: Boolean = false
 ):
   def description: String =
-    val who = className.getOrElse(pattern.map(p => s"classes in package '$p'").getOrElse("all classes"))
+    val who = className
+      .map(c => s"class '${c.value}'")
+      .orElse(pattern.map(p => s"classes in package '${p.value}'"))
+      .getOrElse("all classes")
     who
 
   def matches(c: ScalaClass): Boolean =
-    className.forall(_ == c.ref.fullName) && pattern.forall(PackagePattern.matches(_, c.packageName))
+    className.forall(_.value == c.ref.fullName) && pattern.forall(p => PackagePattern.matches(p, c.packageName))
 
   def matchesPackage(pkg: String): Boolean =
-    pattern.forall(PackagePattern.matches(_, pkg))
+    pattern.forall(p => PackagePattern.matches(p, pkg))
 end SegmentSpec

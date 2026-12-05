@@ -15,10 +15,10 @@ class ArchitectureTest extends munit.FunSuite:
   val imported: ScalaClasses = TastyImporter.importSystemProperty("arch4s.appClasses")
 
   test("the example app is imported from tasty") {
-    assert(imported.byFullName("com.example.app.web.WebController").isDefined)
-    assert(imported.byFullName("com.example.app.service.UserService").isDefined)
-    assert(imported.byFullName("com.example.app.infra.db.UserRepository").isDefined)
-    val web = imported.byFullName("com.example.app.web.WebController").get
+    assert(imported.byFullName(className"com.example.app.web.WebController").isDefined)
+    assert(imported.byFullName(className"com.example.app.service.UserService").isDefined)
+    assert(imported.byFullName(className"com.example.app.infra.db.UserRepository").isDefined)
+    val web = imported.byFullName(className"com.example.app.web.WebController").get
     assert(
       web.dependencies.exists(_.target.fullName == "com.example.app.service.UserService"),
       s"web deps: ${web.dependencies.map(_.target.fullName)}"
@@ -35,9 +35,9 @@ class ArchitectureTest extends munit.FunSuite:
   test("layered architecture web -> service -> infra holds") {
     import Architectures.*
     layeredArchitecture(
-      Layer("web", "com.example.app..web"),
-      Layer("service", "com.example.app..service"),
-      Layer("infra", "com.example.app..infra")
+      Layer("web", pkg"com.example.app..web"),
+      Layer("service", pkg"com.example.app..service"),
+      Layer("infra", pkg"com.example.app..infra")
     ).check(imported)
   }
 
@@ -81,7 +81,7 @@ class ArchitectureTest extends munit.FunSuite:
 
   test("no class dependency cycles") {
     Slices.noClassCycles().check(imported)
-    Slices.noClassCycles(Some("com.example.app..")).check(imported)
+    Slices.noClassCycles(Some(pkg"com.example.app..")).check(imported)
   }
 
   test("service layer is only accessed by the web layer") {

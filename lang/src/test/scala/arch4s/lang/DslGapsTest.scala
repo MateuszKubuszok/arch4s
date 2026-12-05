@@ -19,42 +19,44 @@ class DslGapsTest extends munit.FunSuite:
   private val web = cls("com.myapp.web", "WebController", dep("com.myapp.domain.User"))
   private val model = ScalaClasses(List(domain, service, web))
 
-  test("theClass restricts the rule to a single class") {
-    val rule = theClass("com.myapp.web.WebController").should:
-      not(access(classes inPackage "com.myapp..domain"))
+  test("in(className\"...\") segment restricts the rule to a single class") {
+    val rule = classes.should:
+      in(ClassName("com.myapp.web.WebController")):
+        not(access(classes in Package("com.myapp..domain")))
     val err = intercept[Arch4sAssertionError](rule.check(model))
     assert(err.getMessage.contains("com.myapp.web.WebController"))
     // service does not access web, so a prohibition about web passes for it
-    val ok = theClass("com.myapp.service.UserService").should:
-      not(access(classes inPackage "com.myapp..web"))
+    val ok = classes.should:
+      in(ClassName("com.myapp.service.UserService")):
+        not(access(classes in Package("com.myapp..web")))
     ok.check(model)
   }
 
   test("noClasses inverts access into a prohibition") {
     // web DOES access domain, so "no class in ..web may access ..domain" fails
     val rule = noClasses.should:
-      inPackage("com.myapp..web"):
-        access(classes inPackage "com.myapp..domain")
+      in(Package("com.myapp..web")):
+        access(classes in Package("com.myapp..domain"))
     intercept[Arch4sAssertionError](rule.check(model))
     // web does not access service, so this prohibition passes
     val ok = noClasses.should:
-      inPackage("com.myapp..web"):
-        access(classes inPackage "com.myapp..service")
+      in(Package("com.myapp..web")):
+        access(classes in Package("com.myapp..service"))
     ok.check(model)
   }
 
   test("onlyBeAccessedBy checks reverse dependencies") {
     val rule = classes.should:
-      inPackage("com.myapp..domain"):
-        onlyBeAccessedBy(classes inPackage "com.myapp..service")
+      in(Package("com.myapp..domain")):
+        onlyBeAccessedBy(classes in Package("com.myapp..service"))
     // web also accesses domain -> violation
     val err = intercept[Arch4sAssertionError](rule.check(model))
     assert(err.getMessage.contains("com.myapp.web.WebController"), err.getMessage)
     assert(err.getMessage.contains("only be accessed by"), err.getMessage)
     // allowing both service and web passes
     val ok = classes.should:
-      inPackage("com.myapp..domain"):
-        onlyBeAccessedBy(classes inPackage "com.myapp..service", classes inPackage "com.myapp..web")
+      in(Package("com.myapp..domain")):
+        onlyBeAccessedBy(classes in Package("com.myapp..service"), classes in Package("com.myapp..web"))
     ok.check(model)
   }
 
@@ -72,21 +74,21 @@ class DslGapsTest extends munit.FunSuite:
     val m = ScalaClasses(List(withDeps, b, c))
     // methods of A must not access ..b -> violation (m calls B)
     val methodsRule = classes.should:
-      inPackage("com.myapp..a"):
+      in(Package("com.myapp..a")):
         methods:
-          not(access(classes inPackage "com.myapp..b"))
+          not(access(classes in Package("com.myapp..b")))
     intercept[Arch4sAssertionError](methodsRule.check(m))
     // fields of A must not access ..c -> violation (f accesses C)
     val fieldsRule = classes.should:
-      inPackage("com.myapp..a"):
+      in(Package("com.myapp..a")):
         fields:
-          not(access(classes inPackage "com.myapp..c"))
+          not(access(classes in Package("com.myapp..c")))
     intercept[Arch4sAssertionError](fieldsRule.check(m))
     // methods of A must not access ..c -> passes (the C dep comes from the field)
     val ok = classes.should:
-      inPackage("com.myapp..a"):
+      in(Package("com.myapp..a")):
         methods:
-          not(access(classes inPackage "com.myapp..c"))
+          not(access(classes in Package("com.myapp..c")))
     ok.check(m)
   }
 
@@ -97,7 +99,7 @@ class DslGapsTest extends munit.FunSuite:
     val plain = cls("com.myapp.domain", "Plain")
     val sel = classes
       .that(_.isCaseClass, "are case classes")
-      .annotatedWith("com.myapp.Marker")
+      .annotatedWith(ClassName("com.myapp.Marker"))
       .haveNameMatching("Us.r")
     assert(sel.matchesClass(caseCls))
     assert(!sel.matchesClass(plain))
@@ -105,26 +107,26 @@ class DslGapsTest extends munit.FunSuite:
     assert(!ClassSelector.all.withFlag(ClassFlag.Case).matchesClass(plain))
     // a rule using such a selector as prohibition target works end to end
     val rule = classes.should:
-      inPackage("com.myapp..domain"):
+      in(Package("com.myapp..domain")):
         not(access(sel))
     rule.check(ScalaClasses(List(caseCls, plain)))
   }
 
   test("allowEmptyShould: rule matching no classes fails by default, passes when allowed") {
     val rule = classes.should:
-      inPackage("com.nonexistent.."):
-        not(access(classes inPackage "com.myapp.."))
+      in(Package("com.nonexistent..")):
+        not(access(classes in Package("com.myapp..")))
     intercept[Arch4sAssertionError](rule.check(model))
     rule.allowEmptyShould.check(model)
   }
 
   test("priority orders violations in the report and is settable via priority()") {
     val low = priority(Priority.LOW).classes.should:
-      inPackage("com.myapp..service"):
-        not(access(classes inPackage "com.myapp..domain"))
+      in(Package("com.myapp..service")):
+        not(access(classes in Package("com.myapp..domain")))
     val high = priority(Priority.HIGH).classes.should:
-      inPackage("com.myapp..web"):
-        not(access(classes inPackage "com.myapp..domain"))
+      in(Package("com.myapp..web")):
+        not(access(classes in Package("com.myapp..domain")))
     val result = low.and(high).evaluate(model)
     assert(result.hasViolation)
     val report = result.report

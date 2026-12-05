@@ -5,10 +5,14 @@ final case class ScalaClasses(classes: List[ScalaClass]):
   def all: List[ScalaClass] = classes
   def isEmpty: Boolean = classes.isEmpty
 
-  def inPackage(pattern: String): ScalaClasses =
+  def inPackage(pattern: Package): ScalaClasses =
     ScalaClasses(classes.filter(c => PackagePattern.matches(pattern, c.packageName)))
 
-  def byFullName(fullName: String): Option[ScalaClass] =
+  def byFullName(name: ClassName): Option[ScalaClass] =
+    classes.find(_.ref.fullName == name.value)
+
+  /** Low-level lookup by raw full name (model data, not a validated literal). */
+  private[arch4s] def byFullNameString(fullName: String): Option[ScalaClass] =
     classes.find(_.ref.fullName == fullName)
 
   def dependencies: List[Dependency] = classes.flatMap(_.dependencies)
@@ -25,10 +29,10 @@ final case class ScalaClasses(classes: List[ScalaClass]):
   def transitiveDependenciesOf(c: ScalaClass): Set[ScalaClass] =
     val seen = scala.collection.mutable.Set[ScalaClass]()
     val queue = scala.collection.mutable.Queue[ScalaClass]()
-    byFullName(c.ref.fullName).foreach(queue.enqueue(_))
+    byFullNameString(c.ref.fullName).foreach(queue.enqueue(_))
     while queue.nonEmpty do
       val cur = queue.dequeue()
-      cur.dependencies.flatMap(d => byFullName(d.target.fullName)).filterNot(seen.contains).foreach { t =>
+      cur.dependencies.flatMap(d => byFullNameString(d.target.fullName)).filterNot(seen.contains).foreach { t =>
         seen += t
         queue.enqueue(t)
       }

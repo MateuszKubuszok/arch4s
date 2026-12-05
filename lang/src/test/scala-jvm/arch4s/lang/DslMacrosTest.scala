@@ -3,13 +3,21 @@ package arch4s.lang
 import arch4s.core.*
 import arch4s.macros.*
 
-/** JVM-only: exercises the compile-time validated interpolators from arch4s-macros
-  * (`pkg"..."`, `className"..."`) in the DSL.
+/** JVM-only: exercises the compile-time validated interpolators from arch4s-macros (`pkg"..."`, `className"..."`) in
+  * the DSL.
   */
 class DslMacrosTest extends munit.FunSuite:
   private def cls(pkg: String, name: String, deps: String*): ScalaClass =
     val ref = ClassRef(s"$pkg.$name")
-    ScalaClass(ref, pkg, Set.empty, Nil, Nil, Nil, deps.map(t => Dependency(ref, None, ClassRef(t), DepKind.Call)).toList)
+    ScalaClass(
+      ref,
+      pkg,
+      Set.empty,
+      Nil,
+      Nil,
+      Nil,
+      deps.map(t => Dependency(ref, None, ClassRef(t), DepKind.Call)).toList
+    )
 
   private val widget = cls("arch4s.lang", "Widget")
   private val service = cls("com.myapp.service", "UserService", "arch4s.lang.Widget")
@@ -29,8 +37,8 @@ class DslMacrosTest extends munit.FunSuite:
       in(pkg"com.myapp..web"):
         not(access(classes in pkg"com.myapp..infra"))
     rule.check(model)
-    val badWeb = web.copy(dependencies =
-      List(Dependency(web.ref, None, ClassRef("com.myapp.infra.UserRepository"), DepKind.Call)))
+    val badWeb =
+      web.copy(dependencies = List(Dependency(web.ref, None, ClassRef("com.myapp.infra.UserRepository"), DepKind.Call)))
     val err = intercept[Arch4sAssertionError](rule.check(ScalaClasses(List(widget, service, infra, badWeb))))
     assert(err.getMessage.contains("com.myapp.infra.UserRepository"), err.getMessage)
   }
@@ -50,7 +58,8 @@ class DslMacrosTest extends munit.FunSuite:
       not(access(classes in pkg"com.myapp.."))
     rule.check(model)
     val badWidget = widget.copy(dependencies =
-      List(Dependency(widget.ref, None, ClassRef("com.myapp.service.UserService"), DepKind.Call)))
+      List(Dependency(widget.ref, None, ClassRef("com.myapp.service.UserService"), DepKind.Call))
+    )
     val err = intercept[Arch4sAssertionError](rule.check(ScalaClasses(List(badWidget, service, infra, web))))
     assert(err.getMessage.contains("arch4s.lang.Widget"), err.getMessage)
 
@@ -61,7 +70,7 @@ class DslMacrosTest extends munit.FunSuite:
   test("pkg\"...\" values are plain validated patterns") {
     val p: arch4s.core.Package = pkg"com.myapp..web"
     assertEquals(p.value, "com.myapp..web")
-    assert(PackagePattern.matches(p.value, "com.myapp.app.web"))
+    assert(PackagePattern.matches(p, "com.myapp.app.web"))
     assertEquals(className"com.myapp.Foo".value, "com.myapp.Foo")
     assertEquals(methodName"com.myapp.Foo.bar".value, "com.myapp.Foo.bar")
   }

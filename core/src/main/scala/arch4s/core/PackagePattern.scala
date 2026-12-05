@@ -6,7 +6,10 @@ package arch4s.core
   * matches `com.myapp.web` and `com.myapp.web.rest`.
   */
 object PackagePattern:
-  def matches(pattern: String, packageName: String): Boolean =
+  def matches(pattern: Package, packageName: String): Boolean = matchesString(pattern.value, packageName)
+
+  /** Low-level string-based matcher (used internally where the pattern is model data, not a literal). */
+  private[core] def matchesString(pattern: String, packageName: String): Boolean =
     if pattern == ".." || pattern == "*" then true
     else
       val pat = tokens(pattern)

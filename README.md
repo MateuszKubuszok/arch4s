@@ -41,7 +41,7 @@ import arch4s.library.*
 import arch4s.macros.*
 
 class ArchitectureTest extends munit.FunSuite:
-  val imported = TastyImporter.importSystemProperty().inPackage("com.myapp..")
+  val imported = TastyImporter.importSystemProperty().inPackage(pkg"com.myapp..")
 
   test("web layer does not access infra directly") {
     val rule = classes.should:
@@ -98,8 +98,8 @@ methodName"com.myapp.web.Foo.run"           // MethodName
 ```
 
 (`package"..."`/`class"..."` are not possible — `package` and `class` are Scala keywords and cannot be
-interpolator names.) The plain-string variants (`classes inPackage "..."`, `in("...")`) still work and validate
-at runtime via `Package.apply`/`ClassName.apply`.
+interpolator names.) Outside macro-enabled code, `Package("...")`/`ClassName("...")` construct the same
+validated values at runtime.
 
 **Why the double dots?** `..` is ArchUnit's wildcard: `com.myapp..web` matches `com.myapp.web` and any deeper
 package ending in `web` (`com.myapp.app.web`, ...) — zero or more segments in between. `pkg"com.myapp..web"`
@@ -194,7 +194,7 @@ Covered, mapping to ArchUnit's API:
 - **Model**: classes with flags/annotations/parents, members with signatures and `@throws` clauses, and
   typed dependency edges (including `instanceof`) with `file:line` positions.
 - **Lang**: `classes`/`noClasses`/`theClass`, `in(pkg"...")` segments (compile-time validated via
-  arch4s-macros; plain-string `inPackage`/`in` still available), `access`/`not` (permissions and
+  arch4s-macros), `access`/`not` (permissions and
   prohibitions), `onlyBeAccessedBy` (reverse dependencies), member-level verbs (`methods`, `fields`,
   `members`, `codeUnits`), selector predicates (`that`, `annotatedWith`, `haveNameMatching`, `withFlag`),
   single-class selection via `ClassTag` (`theClass[Foo]`, `aClass[Foo]` instead of Java's `Foo.class`),

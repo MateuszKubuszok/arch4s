@@ -15,21 +15,20 @@ object ClassSelector:
     * `aClass[com.example.Foo]`.
     */
   def aClass[T](using ct: ClassTag[T]): ClassSelector =
-    val name = ClassName.fromClassTag[T].value
-    ClassSelector(_.ref.fullName == name, s"class '$name'")
+    val name = ClassName.fromClassTag[T]
+    ClassSelector(_.ref.fullName == name.value, s"class '${name.value}'")
 
 final case class ClassSelector(predicate: ScalaClass => Boolean, description: String):
-  infix def inPackage(pattern: String): ClassSelector =
-    ClassSelector(
-      c => predicate(c) && PackagePattern.matches(pattern, c.packageName),
-      s"$description in package '$pattern'"
-    )
-
   /** `classes in pkg"com.myapp..web"` - the `pkg"..."` interpolator (arch4s-macros) validates the literal at compile
-    * time. Overloads share erasure (all opaque types are Strings), so they are disambiguated with `@targetName`.
+    * time; `Package("...")` validates at runtime. Overloads share erasure (all opaque types are Strings), so they are
+    * disambiguated with `@targetName`.
     */
   @targetName("inPkg")
-  infix def in(p: Package): ClassSelector = inPackage(p.value)
+  infix def in(p: Package): ClassSelector =
+    ClassSelector(
+      c => predicate(c) && PackagePattern.matches(p, c.packageName),
+      s"$description in package '${p.value}'"
+    )
 
   /** `classes in className"com.myapp.Foo"` - exact class by name. */
   @targetName("inClassName")
@@ -45,8 +44,8 @@ final case class ClassSelector(predicate: ScalaClass => Boolean, description: St
   def or(other: ClassSelector): ClassSelector =
     ClassSelector(c => predicate(c) || other.predicate(c), s"$description or ${other.description}")
 
-  def annotatedWith(annotationFullName: String): ClassSelector =
-    that(c => c.annotations.exists(_.fullName == annotationFullName), s"annotated with $annotationFullName")
+  def annotatedWith(annotation: ClassName): ClassSelector =
+    that(c => c.annotations.exists(a => annotation.matchesFullName(a.fullName)), s"annotated with ${annotation.value}")
 
   def haveNameMatching(regex: String): ClassSelector =
     that(c => regex.r.findFirstIn(c.name).isDefined, s"have name matching '$regex'")

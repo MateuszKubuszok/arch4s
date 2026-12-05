@@ -41,7 +41,7 @@ class NamesTest extends munit.FunSuite:
     assertEquals(m.value, "bar")
     // opaque types are distinct at compile time even though they erase to String
     val _: String = p.value
-    assert(PackagePattern.matches(p.value, "com.example.app.web"))
+    assert(PackagePattern.matches(p, "com.example.app.web"))
   }
 
   test("ClassName.fromClassTag strips the module-class suffix") {

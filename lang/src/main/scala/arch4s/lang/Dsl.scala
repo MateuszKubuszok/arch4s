@@ -9,34 +9,36 @@ import scala.reflect.ClassTag
 /** Entry points of the rule DSL. Usage (braceless or with braces):
   * {{{
   * import arch4s.lang.*
+  * import arch4s.macros.*   // pkg"..." etc. (JVM/test scope)
   *
   * val rule = classes.should:
-  *   inPackage("com.myapp..web"):
-  *     not(access(classes inPackage "com.myapp..infra"))
-  *     access(classes inPackage "com.myapp..service")
+  *   in(pkg"com.myapp..web"):
+  *     not(access(classes in pkg"com.myapp..infra"))
+  *     access(classes in pkg"com.myapp..service")
   * }}}
   *
   * The body of `should` is a context function (`RuleScope ?=> Unit`), so no `_.` lambdas are needed: the DSL verbs
   * below are top-level defs whose `using RuleScope` parameter is filled by that context function, which makes them
   * callable bare inside the block.
   *
+  * Names are opaque validated types (`Package`, `ClassName`): `pkg"..."`/`className"..."` literals are checked at
+  * compile time by arch4s-macros, `Package("...")`/`ClassName("...")` at runtime.
+  *
   * Additional entry points: `noClasses.should:` (inverted - `access` becomes a prohibition),
-  * `theClass("com.x.Foo").should:` (rule about one class), and `priority(Priority.HIGH).classes.should:`.
+  * `theClass[com.x.Foo].should:` (rule about one class, via `ClassTag`), and `priority(Priority.HIGH).classes.should:`.
   */
 val classes: ClassesRoot = new ClassesRoot
 
-/** Inverted entry point: `noClasses.should: inPackage(p): access(q)` means "no class in p may access q" (ArchUnit's
+/** Inverted entry point: `noClasses.should: in(p): access(q)` means "no class in p may access q" (ArchUnit's
   * `noClasses()`).
   */
 val noClasses: ClassesRoot = new ClassesRoot(invert = true)
 
-/** Entry point for a rule about a single class: `theClass("com.x.Foo").should: ...`. */
-def theClass(fullName: String): ClassesRoot = new ClassesRoot(className = Some(fullName))
-
 /** Entry point for a rule about a single class via `ClassTag` - the Scala replacement for Java's `Foo.class`:
   * `theClass[com.x.Foo].should: ...`.
   */
-def theClass[T](using ct: ClassTag[T]): ClassesRoot = theClass(ClassName.fromClassTag[T].value)
+def theClass[T](using ct: ClassTag[T]): ClassesRoot =
+  new ClassesRoot(className = Some(ClassName.fromClassTag[T]))
 
 /** Selector for a single class via `ClassTag`: `access(aClass[com.x.Foo])` or `classes in aClass[com.x.Foo]`.
   */
@@ -48,17 +50,15 @@ def priority(p: Priority): PriorityRoot = new PriorityRoot(p)
 final class PriorityRoot(p: Priority):
   def classes: ClassesRoot = new ClassesRoot(priority = p)
   def noClasses: ClassesRoot = new ClassesRoot(invert = true, priority = p)
-  def theClass(name: String): ClassesRoot = new ClassesRoot(className = Some(name), priority = p)
+  def theClass[T](using ct: ClassTag[T]): ClassesRoot =
+    new ClassesRoot(className = Some(ClassName.fromClassTag[T]), priority = p)
 end PriorityRoot
 
 final class ClassesRoot(
     invert: Boolean = false,
-    className: Option[String] = None,
+    className: Option[ClassName] = None,
     priority: Priority = Priority.MEDIUM
 ):
-  infix def inPackage(pattern: String): ClassSelector =
-    ClassSelector.all.inPackage(pattern)
-
   /** `classes in pkg"com.myapp..web"` - compile-time validated package pattern (arch4s-macros). Overloads share
     * erasure, disambiguated with `@targetName`.
     */
@@ -78,23 +78,17 @@ end ClassesRoot
 // ---- DSL verbs, callable bare inside a `should` block (their `using RuleScope` is
 // ---- filled by the block's context function) ----
 
-def inPackage(pattern: String)(body: RuleScope ?=> Unit)(using s: RuleScope): Unit =
-  s.inPackageSegment(pattern)(body)
-
-def inClass(fullName: String)(body: RuleScope ?=> Unit)(using s: RuleScope): Unit =
-  s.inClassSegment(fullName)(body)
-
-/** Segment verb with a compile-time validated pattern: `in pkg"com.myapp..web": ...`. Overloads share erasure,
-  * disambiguated with `@targetName`.
+/** Segment verb with a validated pattern: `in(pkg"com.myapp..web"): ...`. Overloads share erasure, disambiguated with
+  * `@targetName`.
   */
 @targetName("inPkg")
 def in(p: Package)(body: RuleScope ?=> Unit)(using s: RuleScope): Unit =
-  s.inPackageSegment(p.value)(body)
+  s.inPackageSegment(p)(body)
 
-/** Segment verb for one exact class: `in className"com.myapp.Foo": ...`. */
+/** Segment verb for one exact class: `in(className"com.myapp.Foo"): ...`. */
 @targetName("inClassName")
 def in(c: ClassName)(body: RuleScope ?=> Unit)(using s: RuleScope): Unit =
-  s.inClassSegment(c.value)(body)
+  s.inClassSegment(c)(body)
 
 def access(target: ClassSelector)(using s: RuleScope): Unit =
   s.registerAccess(Directive(target, s.currentOriginKinds))
@@ -131,8 +125,8 @@ def codeUnits(body: RuleScope ?=> Unit)(using s: RuleScope): Unit =
 trait RuleScope:
   def classesRoot: ClassesRoot
   def currentOriginKinds: Set[MemberKind]
-  def inPackageSegment(pattern: String)(body: RuleScope ?=> Unit): Unit
-  def inClassSegment(fullName: String)(body: RuleScope ?=> Unit): Unit
+  def inPackageSegment(pattern: Package)(body: RuleScope ?=> Unit): Unit
+  def inClassSegment(name: ClassName)(body: RuleScope ?=> Unit): Unit
   def registerAccess(d: Directive): Unit
   def registerOnlyBeAccessedBy(targets: List[ClassSelector]): Unit
   def negate(body: => Unit): Unit
@@ -140,12 +134,17 @@ trait RuleScope:
 end RuleScope
 
 private object RuleBuilder:
-  def build(body: RuleScope ?=> Unit, invert: Boolean, rootClassName: Option[String], priority: Priority): ArchRule =
+  def build(
+      body: RuleScope ?=> Unit,
+      invert: Boolean,
+      rootClassName: Option[ClassName],
+      priority: Priority
+  ): ArchRule =
     val builder = new Builder(invert, rootClassName, priority)
     body(using builder.scope)
     builder.toRule()
 
-final private class SegmentBuilder(val pattern: Option[String], val className: Option[String]):
+final private class SegmentBuilder(val pattern: Option[Package], val className: Option[ClassName]):
   val permissions = mutable.ListBuffer[Directive]()
   val prohibitions = mutable.ListBuffer[Directive]()
   val onlyBeAccessedBy = mutable.ListBuffer[ClassSelector]()
@@ -163,7 +162,7 @@ final private class SegmentBuilder(val pattern: Option[String], val className: O
       mayOnly = permissions.nonEmpty
     )
 
-final private class Builder(invert: Boolean, rootClassName: Option[String], priority: Priority):
+final private class Builder(invert: Boolean, rootClassName: Option[ClassName], priority: Priority):
   private val root = SegmentBuilder(None, rootClassName)
   private val stack = mutable.Stack[SegmentBuilder](root)
   private val originStack = mutable.Stack[Set[MemberKind]](Set.empty)
@@ -179,11 +178,11 @@ final private class Builder(invert: Boolean, rootClassName: Option[String], prio
       try body(using this)
       finally { val _ = stack.pop() }
 
-    def inPackageSegment(pattern: String)(body: RuleScope ?=> Unit): Unit =
+    def inPackageSegment(pattern: Package)(body: RuleScope ?=> Unit): Unit =
       pushSegment(SegmentBuilder(Some(pattern), None))(body)
 
-    def inClassSegment(fullName: String)(body: RuleScope ?=> Unit): Unit =
-      pushSegment(SegmentBuilder(None, Some(fullName)))(body)
+    def inClassSegment(name: ClassName)(body: RuleScope ?=> Unit): Unit =
+      pushSegment(SegmentBuilder(None, Some(name)))(body)
 
     def registerAccess(d: Directive): Unit =
       val seg = stack.top

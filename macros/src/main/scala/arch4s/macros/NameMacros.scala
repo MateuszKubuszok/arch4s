@@ -2,11 +2,11 @@ package arch4s.macros
 
 import scala.quoted.*
 
-/** Macro implementations behind `pkg"..."`, `className"..."`, `methodName"..."` (in `Names.scala`).
-  * Built on Hearth's `MacroCommonsScala3` cake; only a string literal is accepted, and it is
-  * validated with the shared `arch4s.core.NameValidation` rules - invalid names are compile errors.
+/** Macro implementations behind `pkg"..."`, `className"..."`, `methodName"..."` (in `Names.scala`). Built on Hearth's
+  * `MacroCommonsScala3` cake; only a string literal is accepted, and it is validated with the shared
+  * `arch4s.core.NameValidation` rules - invalid names are compile errors.
   */
-private[macros] final class NameMacros(q: Quotes) extends hearth.MacroCommonsScala3(using q):
+final private[macros] class NameMacros(q: Quotes) extends hearth.MacroCommonsScala3(using q):
   // use the native quoted Expr/Type (the Hearth cake's own Expr needs ExprCodec givens we don't need here)
   import scala.quoted.{Expr, Type}
   import quotes.reflect.*
@@ -35,14 +35,15 @@ private[macros] final class NameMacros(q: Quotes) extends hearth.MacroCommonsSca
     for
       lit <- literalParts(sc).flatMap {
         case List(single) => Right(single)
-        case other        => Left(s"""$what"..." accepts a single string literal, got ${other.size} parts - no interpolation allowed""")
+        case other        =>
+          Left(s"""$what"..." accepts a single string literal, got ${other.size} parts - no interpolation allowed""")
       }
       _ <- validate(lit).left.map(e => s"""invalid $what"..." literal "$lit": $e""")
     yield lit
 
-  /** Extracts the literal parts of a `StringContext("...")` expression. The spliced `'sc` of an
-    * extension method arrives as a proxy `Ident`; unwrap it to its defining tree first. Collects
-    * string-literal leaves, robust to Inlined/Apply/varargs wrapping.
+  /** Extracts the literal parts of a `StringContext("...")` expression. The spliced `'sc` of an extension method
+    * arrives as a proxy `Ident`; unwrap it to its defining tree first. Collects string-literal leaves, robust to
+    * Inlined/Apply/varargs wrapping.
     */
   private def literalParts(sc: Expr[StringContext]): Either[String, List[String]] =
     def unwrap(t: Term): Term = t match

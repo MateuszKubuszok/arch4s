@@ -27,16 +27,16 @@ class DslTest extends munit.FunSuite:
 
   test("prohibition rule passes when nothing forbidden is accessed (braceless)") {
     val rule = classes.should:
-      inPackage("com.myapp..web"):
-        not(access(classes inPackage "com.myapp..infra"))
+      in(Package("com.myapp..web")):
+        not(access(classes in Package("com.myapp..infra")))
     rule.check(model)
   }
 
   test("prohibition rule fails when a forbidden dependency exists (braceless)") {
     val badModel = ScalaClasses(List(web.copy(dependencies = List(dep(web, "com.myapp.infra.db.UserRepository")))))
     val rule = classes.should:
-      inPackage("com.myapp..web"):
-        not(access(classes inPackage "com.myapp..infra"))
+      in(Package("com.myapp..web")):
+        not(access(classes in Package("com.myapp..infra")))
     val err = intercept[Arch4sAssertionError](rule.check(badModel))
     assert(err.getMessage.contains("com.myapp.web.WebController"))
     assert(err.getMessage.contains("com.myapp.infra.db.UserRepository"))
@@ -45,8 +45,8 @@ class DslTest extends munit.FunSuite:
 
   test("may-only rule: allowed access passes, other access fails") {
     val rule = classes.should:
-      inPackage("com.myapp..web"):
-        access(classes inPackage "com.myapp..service")
+      in(Package("com.myapp..web")):
+        access(classes in Package("com.myapp..service"))
     // web -> service is allowed
     rule.check(model)
     // web -> infra is not in the permission list
@@ -60,15 +60,15 @@ class DslTest extends munit.FunSuite:
     val other = cls("com.myapp.web", "WebHelper")
     val webWithIntra = web.copy(dependencies = List(dep(web, "com.myapp.web.WebHelper")))
     val rule = classes.should:
-      inPackage("com.myapp..web"):
-        access(classes inPackage "com.myapp..service")
+      in(Package("com.myapp..web")):
+        access(classes in Package("com.myapp..service"))
     rule.check(ScalaClasses(List(webWithIntra, other, service, infra)))
   }
 
   test("braces syntax with semicolons works like braceless") {
     val rule = classes.should {
-      inPackage("com.myapp..web") {
-        not(access(classes inPackage "com.myapp..infra")); access(classes inPackage "com.myapp..service")
+      in(Package("com.myapp..web")) {
+        not(access(classes in Package("com.myapp..infra"))); access(classes in Package("com.myapp..service"))
       }
     }
     rule.check(model)
@@ -76,9 +76,9 @@ class DslTest extends munit.FunSuite:
     intercept[Arch4sAssertionError](rule.check(badModel))
   }
 
-  test("top-level prohibition without inPackage applies to all classes") {
+  test("top-level prohibition without a segment applies to all classes") {
     val rule = classes.should:
-      not(access(classes inPackage "com.myapp..infra"))
+      not(access(classes in Package("com.myapp..infra")))
     // service -> infra exists in the model, so this must fail
     val err = intercept[Arch4sAssertionError](rule.check(model))
     assert(err.getMessage.contains("com.myapp.service.UserService"))
@@ -86,10 +86,10 @@ class DslTest extends munit.FunSuite:
 
   test("multiple segments are all evaluated") {
     val rule = classes.should:
-      inPackage("com.myapp..web"):
-        not(access(classes inPackage "com.myapp..infra"))
-      inPackage("com.myapp..infra"):
-        not(access(classes inPackage "com.myapp..service"))
+      in(Package("com.myapp..web")):
+        not(access(classes in Package("com.myapp..infra")))
+      in(Package("com.myapp..infra")):
+        not(access(classes in Package("com.myapp..service")))
     // infra -> service violates the second segment
     val err = intercept[Arch4sAssertionError](rule.check(model))
     assert(err.getMessage.contains("com.myapp.infra.db.UserRepository"))
@@ -99,16 +99,16 @@ class DslTest extends munit.FunSuite:
     val withExternal =
       web.copy(dependencies = List(dep(web, "java.util.ArrayList"), dep(web, "scala.collection.immutable.List")))
     val rule = classes.should:
-      inPackage("com.myapp..web"):
-        access(classes inPackage "com.myapp..service")
+      in(Package("com.myapp..web")):
+        access(classes in Package("com.myapp..service"))
     rule.check(ScalaClasses(List(withExternal, service, infra)))
   }
 
   test("rule description lists segments and directives") {
     val rule = classes.should:
-      inPackage("com.myapp..web"):
-        not(access(classes inPackage "com.myapp..infra"))
-        access(classes inPackage "com.myapp..service")
+      in(Package("com.myapp..web")):
+        not(access(classes in Package("com.myapp..infra")))
+        access(classes in Package("com.myapp..service"))
     assert(rule.description.contains("classes in package 'com.myapp..web'"))
     assert(rule.description.contains("not access classes in package 'com.myapp..infra'"))
     assert(rule.description.contains("access classes in package 'com.myapp..service'"))
@@ -116,11 +116,11 @@ class DslTest extends munit.FunSuite:
 
   test("and/or composition") {
     val r1 = classes.should:
-      inPackage("com.myapp..web"):
-        not(access(classes inPackage "com.myapp..infra"))
+      in(Package("com.myapp..web")):
+        not(access(classes in Package("com.myapp..infra")))
     val r2 = classes.should:
-      inPackage("com.myapp..infra"):
-        not(access(classes inPackage "com.myapp..web"))
+      in(Package("com.myapp..infra")):
+        not(access(classes in Package("com.myapp..web")))
     r1.and(r2).check(model)
     assert(r1.evaluate(model).hasViolation == false)
     val bad = ScalaClasses(List(web.copy(dependencies = List(dep(web, "com.myapp.infra.db.UserRepository")))))
