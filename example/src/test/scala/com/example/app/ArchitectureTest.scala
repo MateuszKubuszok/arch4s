@@ -2,9 +2,8 @@ package com.example.app
 
 import arch4s.core.*
 import arch4s.importer.TastyImporter
-import arch4s.lang.*
 import arch4s.library.{Architectures, Slices}
-import arch4s.macros.*
+import arch4s.macros.* // single import: re-exports the whole arch4s.lang DSL plus the interpolators
 import com.example.app.service.UserService
 import com.example.app.web.WebController
 
@@ -65,6 +64,11 @@ class ArchitectureTest extends munit.FunSuite:
     val rule = theClass[WebController].should:
       not(access(classes in pkg"com.example.app..infra"))
     rule.check(imported)
+    // theClass"..." literal spelling of the same rule root (compile-time validated)
+    theClass"com.example.app.web.WebController"
+      .should:
+        not(access(classes in pkg"com.example.app..infra"))
+      .check(imported)
     // and a rule about the service via typeName"..." string literal
     val serviceRule = classes.should:
       in(typeName"com.example.app.service.UserService"):

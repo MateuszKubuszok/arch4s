@@ -68,8 +68,9 @@ lazy val core = (projectMatrix in file("core"))
   )
 
 // Compile-time name interpolators (pkg"..." etc.) are JVM-only (they run inside the compiler);
-// cross modules only see the opaque types from core. JVM test axes get the macros project on
-// their test classpath so tests can use the interpolators.
+// cross modules only see the opaque types from core. The macros project depends on lang (for
+// theClass"..." -> ClassRoot) and hosts the JVM tests that exercise DSL + macros together, which
+// keeps the project graph acyclic (lang itself must not depend on macros).
 lazy val macros = (projectMatrix in file("macros"))
   .someVariations(scalas, jvmOnly)()
   .settings(commonSettings)
@@ -77,17 +78,13 @@ lazy val macros = (projectMatrix in file("macros"))
   .settings(
     name := "arch4s-macros",
     moduleName := "arch4s-macros",
-    description := "Compile-time validated name interpolators (pkg\"...\", className\"...\", methodName\"...\") for arch4s",
+    description := "Compile-time validated name interpolators (pkg\"...\", theClass\"...\", typeName\"...\", method\"...\") for arch4s",
     libraryDependencies += "com.kubuszok" %% "hearth" % "0.4.6"
   )
-  .dependsOn(core)
-
-val macrosTestDep = MatrixAction
-  .ForPlatform(VirtualAxis.jvm)
-  .Configure(_.dependsOn(LocalProject("macros") % "test->compile"))
+  .dependsOn(core, lang)
 
 lazy val lang = (projectMatrix in file("lang"))
-  .someVariations(scalas, platforms)(jvmOnlySources, macrosTestDep)
+  .someVariations(scalas, platforms)(jvmOnlySources)
   .settings(commonSettings)
   .settings(publishSettings)
   .settings(

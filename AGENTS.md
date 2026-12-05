@@ -15,7 +15,7 @@ core/       arch4s-core       backend-agnostic model: ScalaClasses, ScalaClass, 
                               opaque name types (Package, TypeName, MethodName) + NameError/ValidationErrors + NameValidation
 lang/       arch4s-lang       ArchRule, EvaluationResult, Violation + the rule DSL (incl. `in pkg"..."` overloads
                               and the single ClassTag entry point theClass[T])
-macros/     arch4s-macros     compile-time validated interpolators pkg"..."/typeName"..."/methodName"..."
+macros/     arch4s-macros     compile-time validated interpolators pkg"..."/theClass"..."/typeName"..."/method"..."; re-exports arch4s.lang so JVM tests use a single `import arch4s.macros.*`
                               (Hearth-based; JVM only, runs inside the compiler)
 importer/   arch4s-importer   TastyImporter: .tasty files (dirs/jars) -> core model, via scala3-tasty-inspector
 library/    arch4s-library    ready-made rules: Slices.noPackageCycles, Architectures.layeredArchitecture
@@ -33,8 +33,7 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
 - Rule DSL uses context functions and braceless syntax (no `_.` lambdas):
 
   ```scala
-  import arch4s.lang.*
-  import arch4s.macros.*   // pkg"..." etc. (JVM/test scope only)
+  import arch4s.macros.*   // single import on the JVM: DSL + pkg"..."/theClass"..."/typeName"..."/method"..."
 
   val rule = classes.should:
     in(pkg"com.myapp..web"):
@@ -52,12 +51,18 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
   construct the same validated values at runtime (failures are a non-empty
   sorted set of the NameError enum). `..` in a
   package pattern is the ArchUnit wildcard (any number of segments).
-  `in` is overloaded on the opaque types `Package`/`TypeName`; overloads share
-  erasure, so they carry `@targetName`. Single types go through `ClassTag`:
-  `theClass[com.myapp.Foo]` (root and, via a given Conversion in the
-  ClassSelector companion, selector) - not Java's `Foo.class`. Primitives and
-  arrays map to `scala.Int`/`scala.Array`; opaque types need `typeName"..."`
-  (ClassTag erases them) and are recorded as their own deps by the importer.
+  `in` is overloaded on the opaque types `Package`/`TypeName`/`ClassesRoot`
+  (`classes in theClass[Foo]`); overloads share erasure, so they carry
+  `@targetName`. Single classes use one name, `theClass`, in two spellings:
+  `theClass[com.myapp.Foo]` (ClassTag) and `theClass"com.myapp.Foo"`
+  (compile-time validated literal, arch4s-macros). Both return a `ClassRoot`
+  usable as rule root (`theClass[Foo].should:`), selector (`access(theClass[Foo])`,
+  `classes in theClass[Foo]`, `in(theClass"..."):` segment) and - via
+  `scala.Dynamic` - member selector (`theClass[Foo].bar` is a validated
+  `MethodName`, for use in `method(...)` origin restrictions). Not Java's
+  `Foo.class`. Primitives and arrays map to `scala.Int`/`scala.Array`;
+  opaque types need `typeName"..."` (ClassTag erases them) and are recorded as
+  their own deps by the importer.
   `check` throws; `checkEither` returns Either[NonEmptyViolations, Unit].
   Rules can be named (`rule.named("...")`) and aggregated into an
   `ArchRuleSet(name, rules...)`: `checkAll`/`checkAllEither` verify all rules

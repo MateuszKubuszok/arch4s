@@ -31,9 +31,11 @@ class PublicApiTest extends munit.FunSuite:
     PublicApi.noPublicApiDependsOnInternal.check(ScalaClasses(List(secret, secret2)))
     // publicApi member (not class) depending on internal also fails
     val withMember = secret.copy(members =
-      List(Member("run", MemberKind.Method, secret.ref, "run(): Unit", annotations = List(PublicApiAnn))))
+      List(Member("run", MemberKind.Method, secret.ref, "run(): Unit", annotations = List(PublicApiAnn)))
+    )
     val withDep = withMember.copy(dependencies =
-      List(Dependency(secret.ref, Some("run"), ClassRef("com.app.internal.Secret2"), DepKind.Call)))
+      List(Dependency(secret.ref, Some("run"), ClassRef("com.app.internal.Secret2"), DepKind.Call))
+    )
     val m2 = ScalaClasses(List(withDep, cls("com.app.internal", "Secret2", List(InternalAnn))))
     val err2 = intercept[Arch4sAssertionError](PublicApi.noPublicApiDependsOnInternal.check(m2))
     assert(err2.getMessage.contains("Secret.run"), err2.getMessage)

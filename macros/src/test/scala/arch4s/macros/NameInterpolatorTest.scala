@@ -16,12 +16,14 @@ class NameInterpolatorTest extends munit.FunSuite:
     assert(PackagePattern.matches(pkg"..", "anything.at.all"))
   }
 
-  test("className\"...\" and methodName\"...\" produce validated names") {
+  test("typeName\"...\", theClass\"...\" and method\"...\" produce validated names") {
     val c: TypeName = typeName"com.example.Foo"
     assertEquals(c.value, "com.example.Foo")
-    val m: MethodName = methodName"com.example.Foo.bar"
+    val cls: arch4s.lang.ClassRoot = theClass"com.example.Foo"
+    assertEquals(cls.className, c)
+    val m: MethodName = method"com.example.Foo.bar"
     assertEquals(m.value, "com.example.Foo.bar")
-    assertEquals(methodName"bar".value, "bar")
+    assertEquals(method"bar".value, "bar")
   }
 
   test("malformed literals are compile errors, not runtime values") {
@@ -32,7 +34,15 @@ class NameInterpolatorTest extends munit.FunSuite:
     assert(fails("""import arch4s.macros.*; val x = pkg"""""""), "empty must be rejected")
     assert(fails("""import arch4s.macros.*; val x = typeName"com..Foo""""), "wildcard in class name must be rejected")
     assert(fails("""import arch4s.macros.*; val x = typeName"com.Foo!""""), "illegal char must be rejected")
-    assert(fails("""import arch4s.macros.*; val x = methodName"foo bar""""), "space must be rejected")
+    assert(fails("""import arch4s.macros.*; val x = method"foo bar""""), "space must be rejected")
+    assert(
+      fails("""import arch4s.macros.*; val x = theClass"com..Foo""""),
+      "wildcard in theClass literal must be rejected"
+    )
+    assert(
+      fails("""import arch4s.macros.*; val x = theClass"9bad.Foo""""),
+      "digit-leading theClass literal must be rejected"
+    )
     assert(
       fails("""import arch4s.macros.*; val s = "com.x"; val x = pkg"$s""""),
       "interpolation arguments must be rejected"
@@ -44,7 +54,8 @@ class NameInterpolatorTest extends munit.FunSuite:
 
     assert(compiles("""import arch4s.macros.*; val x = pkg"com.example..web""""))
     assert(compiles("""import arch4s.macros.*; val x = typeName"com.example.Foo""""))
-    assert(compiles("""import arch4s.macros.*; val x = methodName"bar""""))
+    assert(compiles("""import arch4s.macros.*; val x = method"bar""""))
+    assert(compiles("""import arch4s.macros.*; val x = theClass"com.example.Foo""""))
   }
 
   test("compile error message mentions the offending literal") {

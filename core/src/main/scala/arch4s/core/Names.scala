@@ -38,8 +38,8 @@ object ValidationErrors:
     if errors.isEmpty then None else Some(ValidationErrors(SortedSet.from(errors)))
 
 /** Validation rules for name literals, shared by the runtime smart constructors below and by the compile-time
-  * interpolators in `arch4s-macros` (`pkg"..."`, `typeName"..."`, `methodName"..."`), so both reject exactly the same
-  * malformed names with the same structured errors.
+  * interpolators in `arch4s-macros` (`pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."`), so both reject
+  * exactly the same malformed names with the same structured errors.
   */
 object NameValidation:
 
@@ -184,11 +184,15 @@ object TypeName:
     fromValidated(noModuleSuffix.replace('$', '.'))
 end TypeName
 
-/** A validated method name (`bar` or `com.example.Foo.bar`). Prefer `methodName"..."`. */
+/** A validated method name (`bar` or `com.example.Foo.bar`). Prefer `method"..."`. */
 opaque type MethodName = String
 
 object MethodName:
-  extension (m: MethodName) def value: String = m
+  extension (m: MethodName)
+    def value: String = m
+
+    /** The last segment, e.g. `greet` for `com.example.Foo.greet` (matches `Dependency.originMember`). */
+    def simpleName: String = m.split("\\.").last
 
   def fromString(raw: String): Either[ValidationErrors, MethodName] =
     NameValidation.validateMethodName(raw).map(_ => raw)
@@ -199,6 +203,6 @@ object MethodName:
       identity
     )
 
-  /** Internal: used by the `methodName"..."` macro after compile-time validation. */
+  /** Internal: used by the `method"..."` macro after compile-time validation. */
   def fromValidated(raw: String): MethodName = raw
 end MethodName

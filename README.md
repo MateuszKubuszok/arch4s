@@ -36,9 +36,8 @@ Then write a plain test — no runner or annotations needed:
 
 ```scala
 import arch4s.importer.TastyImporter
-import arch4s.lang.*
 import arch4s.library.*
-import arch4s.macros.*
+import arch4s.macros.* // JVM tests: single wildcard import - re-exports the whole arch4s.lang DSL + interpolators
 
 class ArchitectureTest extends munit.FunSuite:
   val imported = TastyImporter.importSystemProperty().inPackage(pkg"com.myapp..")
@@ -85,7 +84,7 @@ imported classes outside the segment's own package must match one of them. Rules
 a rule is a plain function `ScalaClasses => EvaluationResult` (`ArchRule(description, evaluate)`), so
 `rule.evaluate.andThen(...)` and `rule(classes)` work too.
 
-### Compile-time validated names: `pkg"..."`, `typeName"..."`, `methodName"..."`
+### Compile-time validated names: `pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."`
 
 Selectors and segments take **opaque, validated name types** instead of raw strings. The interpolators from
 `arch4s-macros` (a JVM-only test dependency, implemented with [Hearth](https://github.com/kubuszok/hearth))
@@ -94,14 +93,20 @@ nothing at runtime:
 
 ```scala
 classes in pkg"com.myapp..web"              // Package: '..' wildcard allowed
+classes in theClass"com.myapp.web.Foo"      // same as theClass[com.myapp.web.Foo] - a ClassRoot
 classes in typeName"com.myapp.web.Foo"      // TypeName: exact type (generic args allowed)
 classes in typeName"scala.List[scala.Int]"  // -> the erased class scala.collection.immutable.List in the model
-methodName"com.myapp.web.Foo.run"           // MethodName
+method"com.myapp.web.Foo.run"               // MethodName
 ```
 
 (`package"..."`/`class"..."` are not possible — `package` and `class` are Scala keywords and cannot be
 interpolator names.) Outside macro-enabled code, `Package("...")`/`TypeName("...")` construct the same
-validated values at runtime. Validation failures are structured: `fromString` returns
+validated values at runtime.
+
+On the JVM, use a single `import arch4s.macros.*`: it re-exports the whole `arch4s.lang` DSL, so `theClass[Foo]`
+(ClassTag) and `theClass"..."` (literal) — and likewise `method(...)` / `method"..."` — coexist as overloads.
+(Importing `arch4s.lang.*` and `arch4s.macros.*` together would make those two names ambiguous.) On Scala.js /
+Scala Native, `import arch4s.lang.*` and use `theClass[Foo]` plus the runtime smart constructors. Validation failures are structured: `fromString` returns
 `Either[ValidationErrors, _]` where `ValidationErrors` is a non-empty `SortedSet` of the `NameError` enum
 (`Empty`, `TripleDot`, `InvalidSegment(segment)`, `WildcardNotAllowed`) - match on structure, not on message strings.
 
@@ -109,15 +114,25 @@ validated values at runtime. Validation failures are structured: `fromString` re
 package ending in `web` (`com.myapp.app.web`, ...) — zero or more segments in between. `pkg"com.myapp..web"`
 accepts `..` explicitly and rejects malformed patterns like `com.myapp...web`.
 
-### `ClassTag` instead of `Foo.class` — one name: `theClass[T]`
+### `ClassTag` instead of `Foo.class` — one name: `theClass`
 
-Where Java ArchUnit passes `WebController.class`, use a `ClassTag` — obtained implicitly. `theClass[T]` is the
-single entry point, usable both as a rule root and as a selector:
+Where Java ArchUnit passes `WebController.class`, use a `ClassTag` — obtained implicitly. `theClass` is the
+single name for a class reference, in two spellings: `theClass[Foo]` (ClassTag) and `theClass"com.myapp.Foo"`
+(compile-time validated literal, JVM/macros). Both produce a `ClassRoot`, usable as a rule root, as a selector,
+and — via `scala.Dynamic` — for member selection:
 
 ```scala
 theClass[com.myapp.web.WebController].should: ...        // rule about one class
+theClass"com.myapp.web.WebController".should: ...        // same, by validated name
 access(theClass[com.myapp.infra.db.UserRepository])      // selector for one class
+classes in theClass[com.myapp.web.WebController]         // selector inside `classes in ...`
+method(theClass[WebController].handle):                  // only dependencies from that member
+  not(access(classes in pkg"com.myapp..infra"))
 ```
+
+`theClass[Foo].handle` yields a validated `MethodName` (`com.myapp.web.WebController.handle`) — the member name
+is not checked against the imported model at compile time (that would require reading TASTy in the macro), so a
+typo simply matches no dependencies at check time.
 
 Primitives, arrays and objects are translated to their model names: `theClass[Int]` -> `scala.Int`,
 `theClass[Array[String]]` -> `scala.Array`, `theClass[Foo.type]` -> `com.example.Foo`. Opaque types are erased by
@@ -198,7 +213,7 @@ internal code) and `internalOnlyAccessedBy(pkg"...")` (internal classes only acc
 |---|---|---|
 | `arch4s-core` | backend-agnostic model: `ScalaClasses`, `ScalaClass`, `Member`, `Dependency`, `PackagePattern`, opaque name types (`Package`, `TypeName`, `MethodName`) + structured `NameError` validation | JVM, JS, Native |
 | `arch4s-lang` | `ArchRule`, `EvaluationResult`, `Violation`, the DSL | JVM, JS, Native |
-| `arch4s-macros` | compile-time validated interpolators `pkg"..."`, `typeName"..."`, `methodName"..."` (Hearth-based) | JVM only |
+| `arch4s-macros` | compile-time validated interpolators `pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."` (Hearth-based); re-exports `arch4s.lang` so one import suffices on the JVM | JVM only |
 | `arch4s-library` | `Architectures`, `Slices`, `Freeze`, `PlantUml`, `Metrics`, `Modules`, `GeneralCodingRules` | JVM, JS, Native |
 | `arch4s-importer` | `TastyImporter` (TASTy → model via `scala3-tasty-inspector`; needs `scala3-compiler` at runtime) | JVM only |
 | `arch4s-example` | demo app + munit architecture tests over its own `.tasty` | JVM only |

@@ -38,7 +38,7 @@ object Rules:
             .byFullNameString(dep.target.fullName)
             .orElse(Some(ScalaClass(dep.target, dep.target.packageName, Set.empty, Nil, Nil, Nil, Nil)))
           def matchesDirective(d: Directive): Boolean =
-            targetView.exists(t => d.target.matchesClass(t)) && originKindMatches(cls, dep, d.originKinds)
+            targetView.exists(t => d.target.matchesClass(t)) && originMatches(cls, dep, d)
           if seg.prohibitions.exists(matchesDirective) then
             List(
               (
@@ -88,6 +88,11 @@ object Rules:
     }
     EvaluationResult(description, violations.distinctBy(_._1).map(_._2), considered)
 
-  private def originKindMatches(cls: ScalaClass, dep: Dependency, kinds: Set[MemberKind]): Boolean =
-    kinds.isEmpty || dep.originMember.exists(m => cls.members.find(_.name == m).exists(mm => kinds(mm.kind)))
+  private def originMatches(cls: ScalaClass, dep: Dependency, d: Directive): Boolean =
+    val kindOk =
+      d.originKinds.isEmpty || dep.originMember.exists(m =>
+        cls.members.find(_.name == m).exists(mm => d.originKinds(mm.kind))
+      )
+    val memberOk = d.memberName.forall(m => dep.originMember.exists(_ == m.simpleName))
+    kindOk && memberOk
 end Rules

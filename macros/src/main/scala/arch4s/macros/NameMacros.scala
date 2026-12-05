@@ -2,8 +2,8 @@ package arch4s.macros
 
 import scala.quoted.*
 
-/** Macro implementations behind `pkg"..."`, `typeName"..."`, `methodName"..."` (in `Names.scala`). Built on Hearth's
-  * `MacroCommonsScala3` cake; only a string literal is accepted, and it is validated with the shared
+/** Macro implementations behind `pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."` (in `Names.scala`). Built
+  * on Hearth's `MacroCommonsScala3` cake; only a string literal is accepted, and it is validated with the shared
   * `arch4s.core.NameValidation` rules - invalid names are compile errors.
   */
 final private[macros] class NameMacros(q: Quotes) extends hearth.MacroCommonsScala3(using q):
@@ -21,8 +21,13 @@ final private[macros] class NameMacros(q: Quotes) extends hearth.MacroCommonsSca
       case Right(lit) => '{ arch4s.core.TypeName.fromValidated(${ Expr(lit) }) }
       case Left(msg)  => report.errorAndAbort(msg, sc.asTerm.pos)
 
-  def methodNameImpl(sc: Expr[StringContext], args: Expr[Seq[Any]]): Expr[arch4s.core.MethodName] =
-    checked(sc, "methodName", arch4s.core.NameValidation.validateMethodName) match
+  def theClassImpl(sc: Expr[StringContext], args: Expr[Seq[Any]]): Expr[arch4s.lang.ClassRoot] =
+    checked(sc, "theClass", arch4s.core.NameValidation.validateTypeName) match
+      case Right(lit) => '{ new arch4s.lang.ClassRoot(arch4s.core.TypeName.fromValidated(${ Expr(lit) })) }
+      case Left(msg)  => report.errorAndAbort(msg, sc.asTerm.pos)
+
+  def methodImpl(sc: Expr[StringContext], args: Expr[Seq[Any]]): Expr[arch4s.core.MethodName] =
+    checked(sc, "method", arch4s.core.NameValidation.validateMethodName) match
       case Right(lit) => '{ arch4s.core.MethodName.fromValidated(${ Expr(lit) }) }
       case Left(msg)  => report.errorAndAbort(msg, sc.asTerm.pos)
 
@@ -62,13 +67,16 @@ final private[macros] class NameMacros(q: Quotes) extends hearth.MacroCommonsSca
     if lits.isEmpty then Left(s"expected a string literal, term=${sc.asTerm.show}") else Right(lits.toList)
 end NameMacros
 
-private[macros] object NameMacros:
+private[arch4s] object NameMacros:
   def pkgImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.Package] =
     new NameMacros(q).pkgImpl(sc, args)
 
   def typeNameImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.TypeName] =
     new NameMacros(q).typeNameImpl(sc, args)
 
-  def methodNameImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.MethodName] =
-    new NameMacros(q).methodNameImpl(sc, args)
+  def theClassImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.lang.ClassRoot] =
+    new NameMacros(q).theClassImpl(sc, args)
+
+  def methodImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.MethodName] =
+    new NameMacros(q).methodImpl(sc, args)
 end NameMacros

@@ -1,15 +1,20 @@
 package arch4s.lang
 
-import arch4s.core.{MemberKind, Package, PackagePattern, ScalaClass, TypeName}
+import arch4s.core.{MemberKind, MethodName, Package, PackagePattern, ScalaClass, TypeName}
 
 /** One access directive inside a segment: dependencies to `target` are allowed (`permissions`) or forbidden
   * (`prohibitions`). `originKinds` restricts the directive to dependencies originating from members of those kinds
   * (empty = all members, i.e. class-level); this is what `methods:`/`fields:`/... blocks in the DSL set.
   */
-final case class Directive(target: ClassSelector, originKinds: Set[MemberKind] = Set.empty):
+final case class Directive(
+    target: ClassSelector,
+    originKinds: Set[MemberKind] = Set.empty,
+    memberName: Option[MethodName] = None
+):
   def description: String =
     val kinds = if originKinds.isEmpty then "" else originKinds.map(_.toString.toLowerCase).mkString("/", "/", " ")
-    s"$kinds${target.description}"
+    val member = memberName.fold("")(m => s"member '${m.value}' ")
+    s"$member$kinds${target.description}"
 end Directive
 
 /** One segment of a rule: applies to classes matching `className` and/or `pattern`.

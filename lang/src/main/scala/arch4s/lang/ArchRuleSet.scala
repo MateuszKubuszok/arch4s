@@ -12,8 +12,8 @@ final case class RuleFailures(failures: List[RuleFailure]):
 
   def ruleNames: List[String] = failures.map(_.ruleName)
 
-/** A named aggregation of rules, verified in a single pass over one imported model:
-  * every rule is evaluated against the same [[ScalaClasses]] and the report says *which* rules were violated.
+/** A named aggregation of rules, verified in a single pass over one imported model: every rule is evaluated against the
+  * same [[ScalaClasses]] and the report says *which* rules were violated.
   *
   * {{{
   * val suite = ArchRuleSet("app rules", noInfraFromWeb.named("no infra from web"), noCycles.named("acyclic"))

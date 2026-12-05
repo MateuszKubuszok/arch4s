@@ -20,13 +20,19 @@ class ArchRuleSetTest extends munit.FunSuite:
   private val infra = cls("com.myapp.infra", "UserRepository")
   private val model = ScalaClasses(List(web, service, infra))
 
-  private val noInfraFromWeb = (classes.should:
-    in(Package("com.myapp..web")):
-      not(access(classes in Package("com.myapp..infra")))).named("no infra from web")
+  private val noInfraFromWeb = (classes
+    .should:
+      in(Package("com.myapp..web")):
+        not(access(classes in Package("com.myapp..infra")))
+    )
+    .named("no infra from web")
 
-  private val noServiceFromWeb = (classes.should:
-    in(Package("com.myapp..web")):
-      not(access(classes in Package("com.myapp..service")))).named("no service from web")
+  private val noServiceFromWeb = (classes
+    .should:
+      in(Package("com.myapp..web")):
+        not(access(classes in Package("com.myapp..service")))
+    )
+    .named("no service from web")
 
   test("checkAll passes when all rules hold") {
     ArchRuleSet("app rules", noInfraFromWeb).checkAll(model)
@@ -34,8 +40,8 @@ class ArchRuleSetTest extends munit.FunSuite:
   }
 
   test("a single pass reports exactly which named rules were violated") {
-    val badWeb = web.copy(dependencies =
-      List(Dependency(web.ref, None, ClassRef("com.myapp.infra.UserRepository"), DepKind.Call)))
+    val badWeb =
+      web.copy(dependencies = List(Dependency(web.ref, None, ClassRef("com.myapp.infra.UserRepository"), DepKind.Call)))
     val bad = ScalaClasses(List(badWeb, service, infra))
     val suite = ArchRuleSet("app rules", noInfraFromWeb, noServiceFromWeb)
     val Left(failures) = suite.checkAllEither(bad)
@@ -59,9 +65,12 @@ class ArchRuleSetTest extends munit.FunSuite:
   }
 
   test("an empty-should rule counts as a failure in the set unless allowed") {
-    val empty = (classes.should:
-      in(Package("com.nonexistent..")):
-        not(access(classes in Package("com.myapp..")))).named("empty rule")
+    val empty = (classes
+      .should:
+        in(Package("com.nonexistent..")):
+          not(access(classes in Package("com.myapp..")))
+      )
+      .named("empty rule")
     val suite = ArchRuleSet("set", empty, noInfraFromWeb)
     val Left(failures) = suite.checkAllEither(model)
     assertEquals(failures.ruleNames, List("empty rule"))
