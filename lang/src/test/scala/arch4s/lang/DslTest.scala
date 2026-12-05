@@ -50,7 +50,8 @@ class DslTest extends munit.FunSuite:
     // web -> service is allowed
     rule.check(model)
     // web -> infra is not in the permission list
-    val badModel = ScalaClasses(List(web.copy(dependencies = List(dep(web, "com.myapp.infra.db.UserRepository"))), infra))
+    val badModel =
+      ScalaClasses(List(web.copy(dependencies = List(dep(web, "com.myapp.infra.db.UserRepository"))), infra))
     val err = intercept[Arch4sAssertionError](rule.check(badModel))
     assert(err.getMessage.contains("may only access"))
   }
@@ -65,7 +66,11 @@ class DslTest extends munit.FunSuite:
   }
 
   test("braces syntax with semicolons works like braceless") {
-    val rule = classes.should { inPackage("com.myapp..web") { not(access(classes inPackage "com.myapp..infra")); access(classes inPackage "com.myapp..service") } }
+    val rule = classes.should {
+      inPackage("com.myapp..web") {
+        not(access(classes inPackage "com.myapp..infra")); access(classes inPackage "com.myapp..service")
+      }
+    }
     rule.check(model)
     val badModel = ScalaClasses(List(web.copy(dependencies = List(dep(web, "com.myapp.infra.db.UserRepository")))))
     intercept[Arch4sAssertionError](rule.check(badModel))
@@ -91,7 +96,8 @@ class DslTest extends munit.FunSuite:
   }
 
   test("dependencies to classes outside the imported model are ignored") {
-    val withExternal = web.copy(dependencies = List(dep(web, "java.util.ArrayList"), dep(web, "scala.collection.immutable.List")))
+    val withExternal =
+      web.copy(dependencies = List(dep(web, "java.util.ArrayList"), dep(web, "scala.collection.immutable.List")))
     val rule = classes.should:
       inPackage("com.myapp..web"):
         access(classes inPackage "com.myapp..service")

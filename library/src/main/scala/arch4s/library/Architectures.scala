@@ -9,8 +9,8 @@ object Architectures:
     def selector: ClassSelector =
       ClassSelector(_ => true, s"classes in package '$packagePattern'").inPackage(packagePattern)
 
-  /** Classic layered architecture: each layer may only depend on the layers below it
-    * (and on classes in its own package). Classes outside all layers are not checked.
+  /** Classic layered architecture: each layer may only depend on the layers below it (and on classes in its own
+    * package). Classes outside all layers are not checked.
     *
     * {{{
     * val rule = layeredArchitecture(

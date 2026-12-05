@@ -9,12 +9,11 @@ import scala.quoted.Quotes
 import scala.tasty.inspector.{Inspector, Tasty, TastyInspector}
 
 /** Imports Scala 3 code into the arch4s model by reading `.tasty` files with a
-  * [[scala.tasty.inspector.TastyInspector]]. Works on any Scala 3 backend (JVM,
-  * Scala.js, Scala Native) because all of them emit `.tasty` files.
+  * [[scala.tasty.inspector.TastyInspector]]. Works on any Scala 3 backend (JVM, Scala.js, Scala Native) because all of
+  * them emit `.tasty` files.
   *
-  * The inspector must run with the same Scala 3 version that produced the tasty
-  * files, and needs `scala3-compiler` on the runtime classpath (this module
-  * declares it as a dependency for that reason).
+  * The inspector must run with the same Scala 3 version that produced the tasty files, and needs `scala3-compiler` on
+  * the runtime classpath (this module declares it as a dependency for that reason).
   *
   * Typical usage from a forked test JVM:
   * {{{
@@ -26,17 +25,16 @@ object TastyImporter:
 
   def empty: ScalaClasses = ScalaClasses(Nil)
 
-  /** Imports all `.tasty` files found under the given paths. Each path may be a
-    * directory (searched recursively), a single `.tasty` file, or a jar/zip
-    * containing `.tasty` files.
+  /** Imports all `.tasty` files found under the given paths. Each path may be a directory (searched recursively), a
+    * single `.tasty` file, or a jar/zip containing `.tasty` files.
     */
   def importPaths(paths: Seq[Path]): ScalaClasses =
     val collector = new Collector
     val (archives, rest) = paths.partition(p => Files.isRegularFile(p) && isArchive(p))
     val tastyFiles = rest.flatMap:
-      case p if Files.isDirectory(p) => walkTasty(p)
+      case p if Files.isDirectory(p)                                    => walkTasty(p)
       case p if Files.isRegularFile(p) && p.toString.endsWith(".tasty") => List(p.toString)
-      case _ => Nil
+      case _                                                            => Nil
     if tastyFiles.nonEmpty then TastyInspector.inspectTastyFiles(tastyFiles.toList)(collector)
     archives.foreach(a => TastyInspector.inspectTastyFilesInJar(a.toString)(collector))
     ScalaClasses(collector.result())
@@ -45,13 +43,13 @@ object TastyImporter:
   def importClasspath(classpath: String): ScalaClasses =
     importPaths(classpath.split(File.pathSeparator).filter(_.nonEmpty).map(s => Path.of(s)).toSeq)
 
-  /** Imports from the classpath stored in the given system property
-    * (wired up by the build, e.g. `Test / javaOptions += s"-Darch4s.tastyClasspath=$${(Test / fullClasspath).value...}"`).
+  /** Imports from the classpath stored in the given system property (wired up by the build, e.g.
+    * `Test / javaOptions += s"-Darch4s.tastyClasspath=$${(Test / fullClasspath).value...}"`).
     */
   def importSystemProperty(name: String = defaultClasspathProperty): ScalaClasses =
     Option(System.getProperty(name)).filter(_.nonEmpty) match
       case Some(cp) => importClasspath(cp)
-      case None => empty
+      case None     => empty
 
   /** Imports from `java.class.path` (works when tests are forked with a plain classpath). */
   def importJavaClassPath(): ScalaClasses =
@@ -83,7 +81,7 @@ private class Collector extends Inspector:
               // a class and its companion object share the normalized name `X`;
               // prefer the real class over the synthetic module class
               classes.get(cls.ref.fullName) match
-                case None => classes(cls.ref.fullName) = cls
+                case None       => classes(cls.ref.fullName) = cls
                 case Some(prev) =>
                   if cls.flags(ClassFlag.Object) && !prev.flags(ClassFlag.Object) then ()
                   else classes(cls.ref.fullName) = cls

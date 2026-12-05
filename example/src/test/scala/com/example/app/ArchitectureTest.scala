@@ -5,8 +5,8 @@ import arch4s.importer.TastyImporter
 import arch4s.lang.*
 import arch4s.library.{Architectures, Slices}
 
-/** End-to-end architecture tests: the example app's own `.tasty` files are imported
-  * (via `-Darch4s.appClasses=<Compile/classDirectory>` set in build.sbt) and checked.
+/** End-to-end architecture tests: the example app's own `.tasty` files are imported (via
+  * `-Darch4s.appClasses=<Compile/classDirectory>` set in build.sbt) and checked.
   */
 class ArchitectureTest extends munit.FunSuite:
   val imported: ScalaClasses = TastyImporter.importSystemProperty("arch4s.appClasses")
@@ -16,8 +16,10 @@ class ArchitectureTest extends munit.FunSuite:
     assert(imported.byFullName("com.example.app.service.UserService").isDefined)
     assert(imported.byFullName("com.example.app.infra.db.UserRepository").isDefined)
     val web = imported.byFullName("com.example.app.web.WebController").get
-    assert(web.dependencies.exists(_.target.fullName == "com.example.app.service.UserService"),
-      s"web deps: ${web.dependencies.map(_.target.fullName)}")
+    assert(
+      web.dependencies.exists(_.target.fullName == "com.example.app.service.UserService"),
+      s"web deps: ${web.dependencies.map(_.target.fullName)}"
+    )
   }
 
   test("web layer does not access infra directly") {

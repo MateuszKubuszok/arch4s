@@ -60,18 +60,18 @@ private object ClassBuilder:
   private def parentClassRef(using q: Quotes)(tree: q.reflect.Tree): Option[ClassRef] =
     import q.reflect.*
     tree match
-      case tt: TypeTree => classRefOfType(tt.tpe)
-      case Apply(fun, _) => parentClassRef(fun)
+      case tt: TypeTree        => classRefOfType(tt.tpe)
+      case Apply(fun, _)       => parentClassRef(fun)
       case Select(New(tpt), _) => classRefOfType(tpt.tpe)
-      case sel: Select => classRefOfType(sel.tpe)
-      case _ => None
+      case sel: Select         => classRefOfType(sel.tpe)
+      case _                   => None
 
   private def classRefOfType(using q: Quotes)(tp: q.reflect.TypeRepr): Option[ClassRef] =
     import q.reflect.*
     val t = tp.dealias
     t.classSymbol.filter(_.exists) match
       case Some(s) => Some(ClassRef(Names.normalizeModuleClass(s.fullName)))
-      case None =>
+      case None    =>
         val ts = t.typeSymbol
         if ts.exists && ts.isClassDef then Some(ClassRef(Names.normalizeModuleClass(ts.fullName))) else None
 
@@ -113,10 +113,12 @@ private object ClassBuilder:
             if s.isClassConstructor then MemberKind.Constructor
             else if s.flags.is(Flags.ExtensionMethod) then MemberKind.Extension
             else MemberKind.Method
-          (kind,
+          (
+            kind,
             s"${dd.name}(${termParams.map(p => s"${p.name}: ${p.tpt.tpe.show}").mkString(", ")}): ${dd.returnTpt.tpe.show}",
             Some(dd.returnTpt.tpe.show),
-            termParams.map(_.tpt.tpe.show))
+            termParams.map(_.tpt.tpe.show)
+          )
         case vd: ValDef =>
           val kind = if s.flags.is(Flags.Mutable) then MemberKind.Var else MemberKind.Val
           (kind, s"${vd.name}: ${vd.tpt.tpe.show}", Some(vd.tpt.tpe.show), Nil)

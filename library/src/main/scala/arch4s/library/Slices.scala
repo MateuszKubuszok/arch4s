@@ -8,22 +8,25 @@ import scala.collection.mutable
 /** Slice-based rules, the equivalent of ArchUnit's `SlicesRuleDefinition`. */
 object Slices:
 
-  /** No cyclic dependencies between packages matching `pattern` (default: all packages).
-    * Violations report one concrete cycle per cyclic group, e.g. `a -> b -> c -> a`.
+  /** No cyclic dependencies between packages matching `pattern` (default: all packages). Violations report one concrete
+    * cycle per cyclic group, e.g. `a -> b -> c -> a`.
     */
   def noPackageCycles(pattern: String = ".."): ArchRule =
     val description = s"packages matching '$pattern' should not form dependency cycles"
-    ArchRule(description, model =>
-      val pkgs = model.packages.filter(p => PackagePattern.matches(pattern, p))
-      val edges = model.classes
-        .filter(c => pkgs.contains(c.packageName))
-        .flatMap(c => c.dependencies.map(d => (c.packageName, d.target.packageName)))
-        .filter { case (a, b) => a != b && pkgs.contains(b) }
-        .distinct
-      val graph: Map[String, Set[String]] =
-        edges.groupBy(_._1).map((k, v) => k -> v.map(_._2).toSet)
-      val cycles = CycleFinder.findCycles(graph)
-      EvaluationResult(description, cycles.map(c => Violation(s"package dependency cycle: ${c.mkString(" -> ")}"))))
+    ArchRule(
+      description,
+      model =>
+        val pkgs = model.packages.filter(p => PackagePattern.matches(pattern, p))
+        val edges = model.classes
+          .filter(c => pkgs.contains(c.packageName))
+          .flatMap(c => c.dependencies.map(d => (c.packageName, d.target.packageName)))
+          .filter { case (a, b) => a != b && pkgs.contains(b) }
+          .distinct
+        val graph: Map[String, Set[String]] =
+          edges.groupBy(_._1).map((k, v) => k -> v.map(_._2).toSet)
+        val cycles = CycleFinder.findCycles(graph)
+        EvaluationResult(description, cycles.map(c => Violation(s"package dependency cycle: ${c.mkString(" -> ")}")))
+    )
 end Slices
 
 private object CycleFinder:
@@ -52,8 +55,7 @@ private object CycleFinder:
         if !index.contains(w) then
           strongConnect(w)
           low(v) = math.min(low(v), low(w))
-        else if onStack.contains(w) then
-          low(v) = math.min(low(v), index(w))
+        else if onStack.contains(w) then low(v) = math.min(low(v), index(w))
       }
       if low(v) == index(v) then
         val scc = mutable.Set[String]()
@@ -80,8 +82,7 @@ private object CycleFinder:
       if cycle.isEmpty then
         graph.getOrElse(node, Set.empty).toList.sorted.filter(scc.contains).foreach { n =>
           if cycle.isEmpty then
-            if onPath.contains(n) then
-              cycle = path.drop(path.indexOf(n)).toList :+ n
+            if onPath.contains(n) then cycle = path.drop(path.indexOf(n)).toList :+ n
             else
               path += n
               onPath += n

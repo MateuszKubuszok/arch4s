@@ -2,8 +2,8 @@ package arch4s.core
 
 /** ArchUnit-style package matching: `..` matches any number of package segments (including zero).
   *
-  * A pattern matches a package if it matches the package itself or any of its parent packages,
-  * so `com.myapp..web` matches `com.myapp.web` and `com.myapp.web.rest`.
+  * A pattern matches a package if it matches the package itself or any of its parent packages, so `com.myapp..web`
+  * matches `com.myapp.web` and `com.myapp.web.rest`.
   */
 object PackagePattern:
   def matches(pattern: String, packageName: String): Boolean =
@@ -24,9 +24,9 @@ object PackagePattern:
 
   private def matchSegments(pat: List[String], pkg: List[String]): Boolean =
     (pat, pkg) match
-      case (Nil, Nil) => true
+      case (Nil, Nil)        => true
       case (".." :: rest, _) =>
         matchSegments(rest, pkg) || (pkg.nonEmpty && matchSegments(pat, pkg.tail))
       case (p :: prest, q :: qrest) if p == q => matchSegments(prest, qrest)
-      case _ => false
+      case _                                  => false
 end PackagePattern

@@ -12,9 +12,8 @@ import scala.collection.mutable
   *     access(classes inPackage "com.myapp..service")
   * }}}
   *
-  * The body of `should` is a context function (`RuleScope ?=> Unit`), so no `_.`
-  * lambdas are needed: the DSL verbs [[inPackage]], [[access]] and [[not]] are
-  * top-level defs whose `using RuleScope` parameter is filled by that context
+  * The body of `should` is a context function (`RuleScope ?=> Unit`), so no `_.` lambdas are needed: the DSL verbs
+  * [[inPackage]], [[access]] and [[not]] are top-level defs whose `using RuleScope` parameter is filled by that context
   * function, which makes them callable bare inside the block.
   */
 val classes: ClassesRoot = new ClassesRoot
@@ -35,8 +34,8 @@ def access(target: ClassSelector)(using s: RuleScope): Unit =
 def not(body: => Unit)(using s: RuleScope): Unit =
   s.negate(body)
 
-/** The context available inside a `should` block (provided as the context function's
-  * given). Users normally do not touch this directly; they use the DSL verbs above.
+/** The context available inside a `should` block (provided as the context function's given). Users normally do not
+  * touch this directly; they use the DSL verbs above.
   */
 trait RuleScope:
   def classesRoot: ClassesRoot
@@ -51,7 +50,7 @@ private object RuleBuilder:
     body(using builder.scope)
     builder.toRule()
 
-private final class SegmentBuilder(val pattern: Option[String]):
+final private class SegmentBuilder(val pattern: Option[String]):
   val permissions = mutable.ListBuffer[ClassSelector]()
   val prohibitions = mutable.ListBuffer[ClassSelector]()
   var negating = false
@@ -59,7 +58,7 @@ private final class SegmentBuilder(val pattern: Option[String]):
   def toSpec: SegmentSpec =
     SegmentSpec(pattern, permissions.toList, prohibitions.toList, mayOnly = permissions.nonEmpty)
 
-private final class Builder:
+final private class Builder:
   private val root = SegmentBuilder(None)
   private val stack = mutable.Stack[SegmentBuilder](root)
   private val segments = mutable.ListBuffer[SegmentBuilder]()

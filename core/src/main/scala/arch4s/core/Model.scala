@@ -19,12 +19,12 @@ enum DepKind:
 
   /** Verb phrase used in violation messages, e.g. "call", "inherit from". */
   def describe: String = this match
-    case Inheritance     => "inherit from"
-    case TypeReference   => "reference"
-    case Call            => "call"
-    case FieldAccess     => "access field of"
-    case Instantiation   => "instantiate"
-    case Annotation      => "use annotation"
+    case Inheritance   => "inherit from"
+    case TypeReference => "reference"
+    case Call          => "call"
+    case FieldAccess   => "access field of"
+    case Instantiation => "instantiate"
+    case Annotation    => "use annotation"
 end DepKind
 
 final case class Member(

@@ -5,8 +5,8 @@ import arch4s.core.*
 import scala.collection.mutable
 import scala.quoted.Quotes
 
-/** Walks a class body tree and records outgoing dependencies, attributing them to
-  * the enclosing member (DefDef/ValDef) when there is one.
+/** Walks a class body tree and records outgoing dependencies, attributing them to the enclosing member (DefDef/ValDef)
+  * when there is one.
   */
 private object BodyWalker:
   def walk(using q: Quotes)(cd: q.reflect.ClassDef, origin: ClassRef, deps: mutable.ListBuffer[Dependency]): Unit =
@@ -93,7 +93,7 @@ private object BodyWalker:
         val t = tp.dealias
         t.classSymbol.filter(_.exists) match
           case Some(s) => Some(ClassRef(Names.normalizeModuleClass(s.fullName)))
-          case None =>
+          case None    =>
             val ts = t.typeSymbol
             if ts.exists && ts.isClassDef then Some(ClassRef(Names.normalizeModuleClass(ts.fullName))) else None
 
