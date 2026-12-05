@@ -50,4 +50,21 @@ class ArchitectureTest extends munit.FunSuite:
     assert(err.getMessage.contains("com.example.app.web.WebController"), err.getMessage)
     assert(err.getMessage.contains("com.example.app.service.UserService"), err.getMessage)
   }
+
+  test("custom predicates with `that` - web must not use UserRepository specifically") {
+    val rule = classes.should:
+      inPackage("com.example.app..web"):
+        not(access(classes that (_.name == "com.example.app.infra.db.UserRepository", "is UserRepository")))
+    rule.check(imported)
+  }
+
+  test("rules compose with and/or") {
+    val noInfraFromWeb = classes.should:
+      inPackage("com.example.app..web"):
+        not(access(classes inPackage "com.example.app..infra"))
+    val noServiceFromInfra = classes.should:
+      inPackage("com.example.app..infra"):
+        not(access(classes inPackage "com.example.app..service"))
+    noInfraFromWeb.and(noServiceFromInfra).and(Slices.noPackageCycles()).check(imported)
+  }
 end ArchitectureTest

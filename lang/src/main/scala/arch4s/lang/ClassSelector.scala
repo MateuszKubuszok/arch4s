@@ -5,6 +5,9 @@ import arch4s.core.{PackagePattern, ScalaClass}
 /** A described predicate over the imported model: `predicate` is a plain `ScalaClass => Boolean` function;
   * `description` is used in rule descriptions and violation messages.
   */
+object ClassSelector:
+  val all: ClassSelector = ClassSelector(_ => true, "classes")
+
 final case class ClassSelector(predicate: ScalaClass => Boolean, description: String):
   infix def inPackage(pattern: String): ClassSelector =
     ClassSelector(

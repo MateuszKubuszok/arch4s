@@ -1,5 +1,7 @@
 package arch4s.lang
 
+import arch4s.core.ScalaClass
+
 import scala.collection.mutable
 
 /** Entry point of the rule DSL. Usage (braceless or with braces):
@@ -20,7 +22,10 @@ val classes: ClassesRoot = new ClassesRoot
 
 final class ClassesRoot:
   infix def inPackage(pattern: String): ClassSelector =
-    ClassSelector(_ => true, "classes").inPackage(pattern)
+    ClassSelector.all.inPackage(pattern)
+
+  def that(p: ScalaClass => Boolean, predicateDescription: String): ClassSelector =
+    ClassSelector.all.that(p, predicateDescription)
 
   def should(body: RuleScope ?=> Unit): ArchRule = RuleBuilder.build(body)
 end ClassesRoot
