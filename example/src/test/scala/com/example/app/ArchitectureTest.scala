@@ -58,6 +58,32 @@ class ArchitectureTest extends munit.FunSuite:
     rule.check(imported)
   }
 
+  test("no class dependency cycles") {
+    Slices.noClassCycles().check(imported)
+    Slices.noClassCycles(Some("com.example.app..")).check(imported)
+  }
+
+  test("service layer is only accessed by the web layer") {
+    val rule = classes.should:
+      inPackage("com.example.app..service"):
+        onlyBeAccessedBy(classes inPackage "com.example.app..web")
+    rule.check(imported)
+    // claiming only infra may access the service fails, because web does
+    val wrong = classes.should:
+      inPackage("com.example.app..service"):
+        onlyBeAccessedBy(classes inPackage "com.example.app..infra")
+    val err = intercept[Arch4sAssertionError](wrong.check(imported))
+    assert(err.getMessage.contains("com.example.app.web.WebController"), err.getMessage)
+  }
+
+  test("member-level rule: methods of web must not access infra") {
+    val rule = classes.should:
+      inPackage("com.example.app..web"):
+        methods:
+          not(access(classes inPackage "com.example.app..infra"))
+    rule.check(imported)
+  }
+
   test("rules compose with and/or") {
     val noInfraFromWeb = classes.should:
       inPackage("com.example.app..web"):

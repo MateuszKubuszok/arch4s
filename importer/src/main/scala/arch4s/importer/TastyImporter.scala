@@ -28,20 +28,22 @@ object TastyImporter:
   /** Imports all `.tasty` files found under the given paths. Each path may be a directory (searched recursively), a
     * single `.tasty` file, or a jar/zip containing `.tasty` files.
     */
-  def importPaths(paths: Seq[Path]): ScalaClasses =
+  def importPaths(paths: Seq[Path], options: ImportOptions = ImportOptions()): ScalaClasses =
     val collector = new Collector
     val (archives, rest) = paths.partition(p => Files.isRegularFile(p) && isArchive(p))
     val tastyFiles = rest.flatMap:
-      case p if Files.isDirectory(p)                                    => walkTasty(p)
-      case p if Files.isRegularFile(p) && p.toString.endsWith(".tasty") => List(p.toString)
-      case _                                                            => Nil
+      case p if Files.isDirectory(p)                                    => walkTasty(p).filter(options.includesPath)
+      case p if Files.isRegularFile(p) && p.toString.endsWith(".tasty") =>
+        if options.includesPath(p.toString) then List(p.toString) else Nil
+      case _ => Nil
     if tastyFiles.nonEmpty then TastyInspector.inspectTastyFiles(tastyFiles.toList)(collector)
-    archives.foreach(a => TastyInspector.inspectTastyFilesInJar(a.toString)(collector))
-    ScalaClasses(collector.result())
+    val jars = if options.includeJars then archives else Nil
+    jars.foreach(a => TastyInspector.inspectTastyFilesInJar(a.toString)(collector))
+    options(ScalaClasses(collector.result()))
 
   /** Imports from a `pathSeparator`-joined classpath string of directories/jars. */
-  def importClasspath(classpath: String): ScalaClasses =
-    importPaths(classpath.split(File.pathSeparator).filter(_.nonEmpty).map(s => Path.of(s)).toSeq)
+  def importClasspath(classpath: String, options: ImportOptions = ImportOptions()): ScalaClasses =
+    importPaths(classpath.split(File.pathSeparator).filter(_.nonEmpty).map(s => Path.of(s)).toSeq, options)
 
   /** Imports from the classpath stored in the given system property (wired up by the build, e.g.
     * `Test / javaOptions += s"-Darch4s.tastyClasspath=$${(Test / fullClasspath).value...}"`).

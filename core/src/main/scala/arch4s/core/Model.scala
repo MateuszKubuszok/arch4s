@@ -15,7 +15,7 @@ enum MemberFlag:
   case Final, Private, Protected, Mutable, Lazy, Override, Abstract, Given, Extension
 
 enum DepKind:
-  case Inheritance, TypeReference, Call, FieldAccess, Instantiation, Annotation
+  case Inheritance, TypeReference, Call, FieldAccess, Instantiation, Annotation, InstanceOf
 
   /** Verb phrase used in violation messages, e.g. "call", "inherit from". */
   def describe: String = this match
@@ -25,6 +25,7 @@ enum DepKind:
     case FieldAccess   => "access field of"
     case Instantiation => "instantiate"
     case Annotation    => "use annotation"
+    case InstanceOf    => "test instance of"
 end DepKind
 
 final case class Member(
@@ -36,6 +37,7 @@ final case class Member(
     parameterTypes: List[String] = Nil,
     flags: Set[MemberFlag] = Set.empty,
     annotations: List[ClassRef] = Nil,
+    throwsClause: List[ClassRef] = Nil,
     pos: Option[SourcePos] = None
 )
 

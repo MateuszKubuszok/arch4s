@@ -132,8 +132,25 @@ private object ClassBuilder:
         returnType = returnType,
         parameterTypes = parameterTypes,
         flags = memberFlags(s.flags),
-        annotations = s.annotations.flatMap(a => classRefOfType(a.tpe)),
+        annotations = s.annotations
+          .flatMap(a => classRefOfType(a.tpe))
+          .filterNot(r => r.fullName == "scala.throws" || r.fullName == "scala.annotation.throws"),
+        throwsClause = s.annotations.flatMap(a => throwsOf(a.tpe)),
         pos = symbolPos(s)
       )
     }
+
+  /** The `@throws` annotation lives at `scala.throws` in Scala 3 (older alias: `scala.annotation.throws`). */
+  private def isThrowsAnnotation(using q: Quotes)(tycon: q.reflect.TypeRepr): Boolean =
+    import q.reflect.*
+    val name = tycon.dealias.typeSymbol.fullName
+    name == "scala.throws" || name == "scala.annotation.throws"
+
+  /** Extracts exception types from `@throws[Exc]` annotations (applied type `throws[Exc]`). */
+  private def throwsOf(using q: Quotes)(tp: q.reflect.TypeRepr): List[ClassRef] =
+    import q.reflect.*
+    tp.dealias match
+      case AppliedType(tycon, args) if isThrowsAnnotation(tycon) =>
+        args.flatMap(classRefOfType)
+      case _ => Nil
 end ClassBuilder

@@ -81,15 +81,50 @@ imported classes outside the segment's own package must match one of them. Rules
 a rule is a plain function `ScalaClasses => EvaluationResult` (`ArchRule(description, evaluate)`), so
 `rule.evaluate.andThen(...)` and `rule(classes)` work too.
 
-Selectors support `inPackage`, `that(predicate, description)`, `and`, `or` — e.g.
-`classes that (_.isCaseClass, "are case classes")`.
+Selectors support `inPackage`, `that(predicate, description)`, `and`, `or`, `annotatedWith`,
+`haveNameMatching`, `withFlag` — e.g. `classes that (_.isCaseClass, "are case classes")`.
+
+More entry points and verbs:
+
+```scala
+noClasses.should:                       // inverted: `access` becomes a prohibition
+  inPackage("com.myapp..web"):
+    access(classes inPackage "com.myapp..infra")
+
+theClass("com.myapp.web.WebController").should:   // rule about a single class
+  not(access(classes inPackage "com.myapp..infra"))
+
+priority(Priority.HIGH).classes.should: ...       // priorities order violations in reports
+
+classes.should:
+  inPackage("com.myapp..domain"):
+    onlyBeAccessedBy(classes inPackage "com.myapp..service")  // reverse-dependency rule
+
+classes.should:
+  inPackage("com.myapp..web"):
+    methods:                                // or fields / members / codeUnits
+      not(access(classes inPackage "com.myapp..infra"))
+```
+
+`rule.allowEmptyShould` permits a rule that matched zero classes (ArchUnit's `AllowEmptyShould`);
+`rule.asPriority(p)` / `rule.as("description")` adjust an existing rule.
 
 ## Library rules
 
 - `Architectures.layeredArchitecture(Layer("web", "com.myapp..web"), ...)` — each layer may only depend on
-  layers below it.
-- `Slices.noPackageCycles(pattern)` — Tarjan SCC over the package dependency graph; reports one concrete
-  cycle per cyclic group (`a -> b -> c -> a`).
+  layers below it; `Architectures.onionArchitecture(domain, application, adapters)` and
+  `Architectures.hexagonalArchitecture(domain, ports, adapters)` are ready-made styles.
+- `Slices.noPackageCycles(pattern)` / `Slices.noClassCycles(packagePattern)` — Tarjan SCC over the
+  package/class dependency graph; reports one concrete cycle per cyclic group (`a -> b -> c -> a`).
+- `Freeze.freeze(rule, store)` — ArchUnit's freezing rule: violations already in a `ViolationStore`
+  (e.g. `TextFileViolationStore` on the JVM) are tolerated, only new ones fail. `Freeze.writeStore`
+  re-generates the store.
+- `PlantUml.checkDependencies(diagram)` — every package dependency in the model must be allowed by an
+  `A --> B` line in the diagram.
+- `Metrics.lakos(model)` — class/edge counts, SCC count and cyclic-edge count.
+- `Modules.noCyclicModuleDependencies(annotation)` — modules defined by a marker annotation must not
+  form cycles (`Modules.modulesByAnnotation` rolls classes up to modules).
+- `GeneralCodingRules.noJavaUtilLogging` / `noJodaTime` / `noGenericExceptions`.
 
 ## Modules
 
@@ -97,23 +132,40 @@ Selectors support `inPackage`, `that(predicate, description)`, `and`, `or` — e
 |---|---|---|
 | `arch4s-core` | backend-agnostic model: `ScalaClasses`, `ScalaClass`, `Member`, `Dependency`, `PackagePattern` | JVM, JS, Native |
 | `arch4s-lang` | `ArchRule`, `EvaluationResult`, `Violation`, the DSL | JVM, JS, Native |
-| `arch4s-library` | `Architectures`, `Slices` | JVM, JS, Native |
+| `arch4s-library` | `Architectures`, `Slices`, `Freeze`, `PlantUml`, `Metrics`, `Modules`, `GeneralCodingRules` | JVM, JS, Native |
 | `arch4s-importer` | `TastyImporter` (TASTy → model via `scala3-tasty-inspector`; needs `scala3-compiler` at runtime) | JVM only |
 | `arch4s-example` | demo app + munit architecture tests over its own `.tasty` | JVM only |
 
-Import entry points: `TastyImporter.importPaths(Seq(...))` (dirs, `.tasty` files, jars),
-`importClasspath(cp)`, `importSystemProperty("arch4s.tastyClasspath")` (wired via `Test / javaOptions`).
+Import entry points: `TastyImporter.importPaths(Seq(...), options)` (dirs, `.tasty` files, jars),
+`importClasspath(cp, options)`, `importSystemProperty("arch4s.tastyClasspath")` (wired via
+`Test / javaOptions`). `ImportOptions` filters what gets imported: `doNotIncludeJars`,
+`doNotIncludeTests`, `excludePackages(...)`, `onlyPackages(...)`, custom path-segment excludes.
 The inspector must run with the same Scala 3 version that produced the `.tasty` files — use
 `% scalaVersion.value` in your build.
 
+The model captures, per member: signatures, parameter/return types, flags, annotations, `@throws`
+clauses, and source positions; dependency edges cover inheritance, type references, calls, field accesses,
+instantiations, annotations and `isInstanceOf`/`asInstanceOf` checks, attributed to the enclosing member.
+
 ## Status vs ArchUnit
 
-This is a young port covering the core loop (import → model → rule DSL → `check` with positioned violations)
-plus layered architecture and package-cycle rules. Not yet covered: member/method-level rules,
-`theClass`/`noClasses`, reverse-dependency rules (`onlyBeAccessedBy`), class-level cycles, onion/hexagonal
-architectures, freezing rules (violation store), PlantUML rules, metrics, `ImportOption` filters, and
-throws/try-catch/instanceof in the model. ArchUnit's JUnit runner is intentionally replaced by plain
-test-framework usage (any framework — the examples use munit).
+All ArchUnit capabilities are covered **except the JUnit-style runner** (`@ArchTest` + `ArchUnitRunner`),
+which is intentionally replaced by plain test-framework usage (any framework — the examples use munit):
+you call `TastyImporter` once and `rule.check(imported)` in ordinary tests.
+
+Covered, mapping to ArchUnit's API:
+
+- **Import**: `TastyImporter` with `ImportOptions` filters (jars/tests/packages/path segments) — instead of
+  `ClassFileImporter` + `ImportOptions`, TASTy files are inspected.
+- **Model**: classes with flags/annotations/parents, members with signatures and `@throws` clauses, and
+  typed dependency edges (including `instanceof`) with `file:line` positions.
+- **Lang**: `classes`/`noClasses`/`theClass`, `inPackage` segments, `access`/`not` (permissions and
+  prohibitions), `onlyBeAccessedBy` (reverse dependencies), member-level verbs (`methods`, `fields`,
+  `members`, `codeUnits`), selector predicates (`that`, `annotatedWith`, `haveNameMatching`, `withFlag`),
+  rule composition (`and`/`or`/`as`), `priority`, `allowEmptyShould`.
+- **Library**: layered/onion/hexagonal architectures, package and class cycle detection, freezing rules
+  (`ViolationStore`, `TextFileViolationStore` on JVM), PlantUML dependency diagrams, Lakos metrics,
+  modules-by-annotation, general coding rules.
 
 ## License
 

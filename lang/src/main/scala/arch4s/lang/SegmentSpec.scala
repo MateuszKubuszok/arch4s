@@ -1,27 +1,45 @@
 package arch4s.lang
 
-import arch4s.core.PackagePattern
+import arch4s.core.{MemberKind, PackagePattern, ScalaClass}
 
-/** One segment of a rule: applies to classes in `pattern`, with allowed (`permissions`) and forbidden (`prohibitions`)
-  * dependency targets.
+/** One access directive inside a segment: dependencies to `target` are allowed (`permissions`) or forbidden
+  * (`prohibitions`). `originKinds` restricts the directive to dependencies originating from members of those kinds
+  * (empty = all members, i.e. class-level); this is what `methods:`/`fields:`/... blocks in the DSL set.
+  */
+final case class Directive(target: ClassSelector, originKinds: Set[MemberKind] = Set.empty):
+  def description: String =
+    val kinds = if originKinds.isEmpty then "" else originKinds.map(_.toString.toLowerCase).mkString("/", "/", " ")
+    s"$kinds${target.description}"
+end Directive
+
+/** One segment of a rule: applies to classes matching `className` and/or `pattern`.
   *
-  * Semantics per segment, for every class C in the segment and every dependency of C to a target T inside the imported
-  * model:
-  *   - if T matches a prohibition, that is a violation;
-  *   - else, if the segment has at least one permission, T must either live in the segment's own package or match a
-  *     permission ("may only access"), otherwise violation.
+  * Semantics per segment, for every matching class C:
+  *   - dependencies of C to a target matching a `prohibitions` directive are violations (prohibitions also match
+  *     classes outside the imported model, e.g. external libraries);
+  *   - if `mayOnly`, dependencies to classes inside the imported model, outside the segment's own package and matching
+  *     no `permissions` directive, are violations (intra-package dependencies are always allowed);
+  *   - every dependent of C (reverse dependencies) must match an `onlyBeAccessedBy` selector, if that list is
+  *     non-empty.
   */
 final case class SegmentSpec(
     pattern: Option[String],
-    permissions: List[ClassSelector] = Nil,
-    prohibitions: List[ClassSelector] = Nil,
-    /** When true, dependencies to classes outside the segment's own package must match a permission ("may only
-      * access"), even if `permissions` is empty.
+    className: Option[String] = None,
+    permissions: List[Directive] = Nil,
+    prohibitions: List[Directive] = Nil,
+    onlyBeAccessedBy: List[ClassSelector] = Nil,
+    /** When true, reverse dependencies are checked against `onlyBeAccessedBy` (an empty list then means "must not be
+      * accessed by anyone").
       */
+    checkReverse: Boolean = false,
     mayOnly: Boolean = false
 ):
   def description: String =
-    pattern.fold("all classes")(p => s"classes in package '$p'")
+    val who = className.getOrElse(pattern.map(p => s"classes in package '$p'").getOrElse("all classes"))
+    who
+
+  def matches(c: ScalaClass): Boolean =
+    className.forall(_ == c.ref.fullName) && pattern.forall(PackagePattern.matches(_, c.packageName))
 
   def matchesPackage(pkg: String): Boolean =
     pattern.forall(PackagePattern.matches(_, pkg))

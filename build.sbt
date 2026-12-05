@@ -47,6 +47,16 @@ val publishSettings = Seq(
 
 val noPublishSettings = Seq(projectType := ProjectType.NonPublished)
 
+// JVM-only sources (e.g. java.nio-based code) live in src/main/scala-jvm
+val jvmOnlySources = MatrixAction
+  .ForPlatform(VirtualAxis.jvm)
+  .Configure(
+    _.settings(
+      Compile / unmanagedSourceDirectories += (Compile / sourceDirectory).value / "scala-jvm",
+      Test / unmanagedSourceDirectories += (Test / sourceDirectory).value / "scala-jvm"
+    )
+  )
+
 lazy val core = (projectMatrix in file("core"))
   .someVariations(scalas, platforms)()
   .settings(commonSettings)
@@ -87,7 +97,7 @@ lazy val importer = (projectMatrix in file("importer"))
   .dependsOn(core)
 
 lazy val library = (projectMatrix in file("library"))
-  .someVariations(scalas, platforms)()
+  .someVariations(scalas, platforms)(jvmOnlySources)
   .settings(commonSettings)
   .settings(publishSettings)
   .settings(

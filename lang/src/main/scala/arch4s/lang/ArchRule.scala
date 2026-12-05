@@ -8,17 +8,33 @@ final class Arch4sAssertionError(message: String) extends AssertionError(message
 /** A composable architecture rule: a description plus a plain function `ScalaClasses => EvaluationResult`. Because
   * `evaluate` is just a function, rules compose with the standard `andThen`/`compose`, and the extension methods in the
   * companion add `rule(classes)`, `check`, `and`, `or`, `as`.
+  *
+  * @param priority
+  *   used to order violations in reports
+  * @param allowEmpty
+  *   if false (default), `check` fails when the rule applied to zero classes (ArchUnit's `AllowEmptyShould`)
   */
-final case class ArchRule(description: String, evaluate: ScalaClasses => EvaluationResult)
+final case class ArchRule(
+    description: String,
+    evaluate: ScalaClasses => EvaluationResult,
+    priority: Priority = Priority.MEDIUM,
+    allowEmpty: Boolean = false
+)
 
 object ArchRule:
   extension (rule: ArchRule)
     def apply(classes: ScalaClasses): EvaluationResult = rule.evaluate(classes)
 
-    /** Evaluates the rule and throws [[Arch4sAssertionError]] listing all violations if any. */
+    /** Evaluates the rule and throws [[Arch4sAssertionError]] listing all violations if any. Fails with an empty-should
+      * error when no class matched and the rule does not allow it.
+      */
     def check(classes: ScalaClasses): Unit =
       val result = rule.evaluate(classes)
       if result.hasViolation then throw Arch4sAssertionError(result.report)
+      else if result.considered == 0 && !rule.allowEmpty then
+        throw Arch4sAssertionError(
+          s"Architecture rule '${rule.description}' applied to no classes (use allowEmptyShould to permit this)"
+        )
 
     def and(other: ArchRule): ArchRule =
       ArchRule(
@@ -26,7 +42,11 @@ object ArchRule:
         classes =>
           val a = rule.evaluate(classes)
           val b = other.evaluate(classes)
-          EvaluationResult(s"${a.ruleDescription} and ${b.ruleDescription}", a.violations ++ b.violations)
+          EvaluationResult(
+            s"${a.ruleDescription} and ${b.ruleDescription}",
+            a.violations ++ b.violations,
+            a.considered + b.considered
+          )
       )
 
     def or(other: ArchRule): ArchRule =
@@ -35,9 +55,15 @@ object ArchRule:
         classes =>
           val a = rule.evaluate(classes)
           val b = other.evaluate(classes)
-          if !a.hasViolation || !b.hasViolation then EvaluationResult(rule.description)
-          else EvaluationResult(rule.description, a.violations ++ b.violations)
+          if !a.hasViolation || !b.hasViolation then
+            EvaluationResult(rule.description, Nil, a.considered + b.considered)
+          else EvaluationResult(rule.description, a.violations ++ b.violations, a.considered + b.considered)
       )
 
     def as(newDescription: String): ArchRule = rule.copy(description = newDescription)
+
+    def asPriority(p: Priority): ArchRule = rule.copy(priority = p)
+
+    /** ArchUnit's `AllowEmptyShould`: `check` passes even when the rule matched no classes. */
+    def allowEmptyShould: ArchRule = rule.copy(allowEmpty = true)
 end ArchRule

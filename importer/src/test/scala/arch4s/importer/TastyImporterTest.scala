@@ -68,6 +68,20 @@ class TastyImporterTest extends munit.FunSuite:
     assert(alpha.fields.exists(_.name == "repo"), s"fields: ${alpha.fields.map(_.name)}")
   }
 
+  test("captures @throws clauses and instance-of checks") {
+    val gamma = imported.byFullName("arch4s.importer.fixtures.gamma.GammaImpl").get
+    val parse = gamma.methods.find(_.name == "parse")
+    assert(parse.isDefined, s"methods: ${gamma.methods.map(_.name)}")
+    assert(
+      parse.get.throwsClause.contains(ClassRef("java.lang.IllegalArgumentException")),
+      s"throwsClause: ${parse.get.throwsClause}"
+    )
+    assert(
+      gamma.dependencies.exists(d => d.kind == DepKind.InstanceOf && d.target.fullName == "java.lang.String"),
+      s"deps: ${gamma.dependencies}"
+    )
+  }
+
   test("generic type references are captured") {
     val alpha = imported.byFullName("arch4s.importer.fixtures.alpha.AlphaService").get
     assert(

@@ -23,6 +23,12 @@ private object BodyWalker:
             withMember(vd.symbol.name)(traverseTreeChildren(tree)(owner))
           case tt: TypeTree =>
             collectType(tt.tpe, DepKind.TypeReference, posOf(tree))
+          case ta: TypeApply =>
+            ta.fun match
+              case sel: Select if sel.name == "isInstanceOf" || sel.name == "asInstanceOf" =>
+                ta.args.foreach(a => classRefOfType(a.tpe).foreach(t => add(t, DepKind.InstanceOf, posOf(tree))))
+              case _ =>
+            traverseTreeChildren(tree)(owner)
           case sel: Select =>
             recordTerm(sel.symbol, tree)
             traverseTreeChildren(tree)(owner)
@@ -44,7 +50,8 @@ private object BodyWalker:
       private def recordTerm(s: Symbol, tree: Tree): Unit =
         if s.exists && !s.flags.is(Flags.Synthetic) then
           val o = s.maybeOwner
-          if o.exists && o.isClassDef then
+          // skip methods inherited from Any/Object (isInstanceOf, equals, ...): universal noise
+          if o.exists && o.isClassDef && o.fullName != "java.lang.Object" && o.fullName != "scala.Any" then
             val kind =
               if s.isClassConstructor then DepKind.Instantiation
               else if s.flags.is(Flags.Method) then DepKind.Call
