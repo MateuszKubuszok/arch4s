@@ -1,0 +1,137 @@
+package arch4s.importer
+
+import arch4s.core.*
+
+import scala.collection.mutable
+import scala.quoted.Quotes
+
+private[importer] object Names:
+  /** Module classes are stored as `Foo$` in tasty; expose them as `Foo`. */
+  def normalizeModuleClass(fullName: String): String =
+    if fullName.endsWith("$") then fullName.dropRight(1) else fullName
+
+private object ClassBuilder:
+  def build(using q: Quotes)(cd: q.reflect.ClassDef): ScalaClass =
+    import q.reflect.*
+    val sym = cd.symbol
+    val ref = ClassRef(Names.normalizeModuleClass(sym.fullName))
+    val deps = mutable.ListBuffer[Dependency]()
+
+    // inheritance edges from the parents clause
+    cd.parents.foreach { p =>
+      parentClassRef(p).foreach(t => deps += Dependency(ref, None, t, DepKind.Inheritance, treePos(p)))
+    }
+    // annotation edges on the class itself
+    sym.annotations.foreach { a =>
+      classRefOfType(a.tpe).foreach(t => deps += Dependency(ref, None, t, DepKind.Annotation, treePos(a)))
+    }
+
+    // walk the body to find member-level dependencies
+    BodyWalker.walk(cd, ref, deps)
+
+    ScalaClass(
+      ref = ref,
+      packageName = packageOf(sym),
+      flags = classFlags(sym.flags),
+      annotations = sym.annotations.flatMap(a => classRefOfType(a.tpe)).distinct,
+      parents = cd.parents.flatMap(parentClassRef).distinct,
+      members = collectMembers(sym, ref),
+      dependencies = deps.distinctBy(d => (d.origin, d.originMember, d.target, d.kind)).toList,
+      pos = symbolPos(sym)
+    )
+
+  private def packageOf(using q: Quotes)(sym: q.reflect.Symbol): String =
+    import q.reflect.*
+    var o = sym.maybeOwner
+    while o.exists && !o.flags.is(Flags.Package) do o = o.maybeOwner
+    if o.exists then o.fullName else ""
+
+  private def symbolPos(using q: Quotes)(sym: q.reflect.Symbol): Option[SourcePos] =
+    import q.reflect.*
+    sym.pos.flatMap(p => scala.util.Try(SourcePos(p.sourceFile.path, p.startLine + 1)).toOption)
+
+  private def treePos(using q: Quotes)(tree: q.reflect.Tree): Option[SourcePos] =
+    import q.reflect.*
+    scala.util.Try {
+      val p = tree.pos
+      SourcePos(p.sourceFile.path, p.startLine + 1)
+    }.toOption
+
+  private def parentClassRef(using q: Quotes)(tree: q.reflect.Tree): Option[ClassRef] =
+    import q.reflect.*
+    tree match
+      case tt: TypeTree => classRefOfType(tt.tpe)
+      case Apply(fun, _) => parentClassRef(fun)
+      case Select(New(tpt), _) => classRefOfType(tpt.tpe)
+      case sel: Select => classRefOfType(sel.tpe)
+      case _ => None
+
+  private def classRefOfType(using q: Quotes)(tp: q.reflect.TypeRepr): Option[ClassRef] =
+    import q.reflect.*
+    val t = tp.dealias
+    t.classSymbol.filter(_.exists) match
+      case Some(s) => Some(ClassRef(Names.normalizeModuleClass(s.fullName)))
+      case None =>
+        val ts = t.typeSymbol
+        if ts.exists && ts.isClassDef then Some(ClassRef(Names.normalizeModuleClass(ts.fullName))) else None
+
+  private def classFlags(using q: Quotes)(f: q.reflect.Flags): Set[ClassFlag] =
+    import q.reflect.*
+    val b = Set.newBuilder[ClassFlag]
+    if f.is(Flags.Trait) then b += ClassFlag.Trait
+    if f.is(Flags.Abstract) then b += ClassFlag.Abstract
+    if f.is(Flags.Final) then b += ClassFlag.Final
+    if f.is(Flags.Case) then b += ClassFlag.Case
+    if f.is(Flags.Sealed) then b += ClassFlag.Sealed
+    if f.is(Flags.Enum) then b += ClassFlag.Enum
+    if f.is(Flags.Module) then b += ClassFlag.Object
+    if f.is(Flags.Given) then b += ClassFlag.Given
+    b.result()
+
+  private def memberFlags(using q: Quotes)(f: q.reflect.Flags): Set[MemberFlag] =
+    import q.reflect.*
+    val b = Set.newBuilder[MemberFlag]
+    if f.is(Flags.Final) then b += MemberFlag.Final
+    if f.is(Flags.Private) then b += MemberFlag.Private
+    if f.is(Flags.Protected) then b += MemberFlag.Protected
+    if f.is(Flags.Mutable) then b += MemberFlag.Mutable
+    if f.is(Flags.Lazy) then b += MemberFlag.Lazy
+    if f.is(Flags.Override) then b += MemberFlag.Override
+    if f.is(Flags.Abstract) then b += MemberFlag.Abstract
+    if f.is(Flags.Given) then b += MemberFlag.Given
+    if f.is(Flags.ExtensionMethod) then b += MemberFlag.Extension
+    b.result()
+
+  private def collectMembers(using q: Quotes)(sym: q.reflect.Symbol, ref: ClassRef): List[Member] =
+    import q.reflect.*
+    val all = sym.primaryConstructor :: (sym.declaredMethods ++ sym.declaredFields)
+    all.filter(s => s.exists && !s.flags.is(Flags.Synthetic)).map { s =>
+      val (kind, signature, returnType, parameterTypes) = s.tree match
+        case dd: DefDef =>
+          val termParams = dd.paramss.flatMap(_.params).collect { case vd: ValDef => vd }
+          val kind =
+            if s.isClassConstructor then MemberKind.Constructor
+            else if s.flags.is(Flags.ExtensionMethod) then MemberKind.Extension
+            else MemberKind.Method
+          (kind,
+            s"${dd.name}(${termParams.map(p => s"${p.name}: ${p.tpt.tpe.show}").mkString(", ")}): ${dd.returnTpt.tpe.show}",
+            Some(dd.returnTpt.tpe.show),
+            termParams.map(_.tpt.tpe.show))
+        case vd: ValDef =>
+          val kind = if s.flags.is(Flags.Mutable) then MemberKind.Var else MemberKind.Val
+          (kind, s"${vd.name}: ${vd.tpt.tpe.show}", Some(vd.tpt.tpe.show), Nil)
+        case _ =>
+          (MemberKind.Method, s.name, None, Nil)
+      Member(
+        name = s.name,
+        kind = kind,
+        owner = ref,
+        signature = signature,
+        returnType = returnType,
+        parameterTypes = parameterTypes,
+        flags = memberFlags(s.flags),
+        annotations = s.annotations.flatMap(a => classRefOfType(a.tpe)),
+        pos = symbolPos(s)
+      )
+    }
+end ClassBuilder

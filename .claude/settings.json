@@ -1,0 +1,12 @@
+{
+  "extraKnownMarketplaces": {
+    "kubuszok": {
+      "source": { "source": "github", "repo": "kubuszok/agent-skills" }
+    }
+  },
+  "enabledPlugins": {
+    "sbt@kubuszok": true,
+    "metals@kubuszok": true,
+    "sbt-kubuszok@kubuszok": true
+  }
+}
