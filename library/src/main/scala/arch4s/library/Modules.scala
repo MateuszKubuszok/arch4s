@@ -1,6 +1,6 @@
 package arch4s.library
 
-import arch4s.core.{ClassName, ScalaClass, ScalaClasses}
+import arch4s.core.{ScalaClass, ScalaClasses, TypeName}
 import arch4s.lang.{ArchRule, EvaluationResult, Violation}
 
 /** Modules defined by an annotation, a simplified equivalent of ArchUnit's `modules().definedByAnnotation(...)`.
@@ -12,7 +12,7 @@ import arch4s.lang.{ArchRule, EvaluationResult, Violation}
 object Modules:
 
   /** Maps module name (the annotated class's package) to the classes of that module. */
-  def modulesByAnnotation(model: ScalaClasses, annotation: ClassName): Map[String, List[ScalaClass]] =
+  def modulesByAnnotation(model: ScalaClasses, annotation: TypeName): Map[String, List[ScalaClass]] =
     val modulePackages = model.classes
       .filter(_.annotations.exists(a => annotation.matchesFullName(a.fullName)))
       .map(_.packageName)
@@ -27,7 +27,7 @@ object Modules:
       .getOrElse("<unmoduled>")
 
   /** No cyclic dependencies between modules (class dependencies rolled up to module level). */
-  def noCyclicModuleDependencies(annotation: ClassName): ArchRule =
+  def noCyclicModuleDependencies(annotation: TypeName): ArchRule =
     val description = s"modules defined by @${annotation.value} should not form dependency cycles"
     ArchRule(
       description,

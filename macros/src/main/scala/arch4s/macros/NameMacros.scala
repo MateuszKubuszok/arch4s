@@ -2,7 +2,7 @@ package arch4s.macros
 
 import scala.quoted.*
 
-/** Macro implementations behind `pkg"..."`, `className"..."`, `methodName"..."` (in `Names.scala`). Built on Hearth's
+/** Macro implementations behind `pkg"..."`, `typeName"..."`, `methodName"..."` (in `Names.scala`). Built on Hearth's
   * `MacroCommonsScala3` cake; only a string literal is accepted, and it is validated with the shared
   * `arch4s.core.NameValidation` rules - invalid names are compile errors.
   */
@@ -16,9 +16,9 @@ final private[macros] class NameMacros(q: Quotes) extends hearth.MacroCommonsSca
       case Right(lit) => '{ arch4s.core.Package.fromValidated(${ Expr(lit) }) }
       case Left(msg)  => report.errorAndAbort(msg, sc.asTerm.pos)
 
-  def classNameImpl(sc: Expr[StringContext], args: Expr[Seq[Any]]): Expr[arch4s.core.ClassName] =
-    checked(sc, "className", arch4s.core.NameValidation.validateClassName) match
-      case Right(lit) => '{ arch4s.core.ClassName.fromValidated(${ Expr(lit) }) }
+  def typeNameImpl(sc: Expr[StringContext], args: Expr[Seq[Any]]): Expr[arch4s.core.TypeName] =
+    checked(sc, "typeName", arch4s.core.NameValidation.validateTypeName) match
+      case Right(lit) => '{ arch4s.core.TypeName.fromValidated(${ Expr(lit) }) }
       case Left(msg)  => report.errorAndAbort(msg, sc.asTerm.pos)
 
   def methodNameImpl(sc: Expr[StringContext], args: Expr[Seq[Any]]): Expr[arch4s.core.MethodName] =
@@ -30,7 +30,7 @@ final private[macros] class NameMacros(q: Quotes) extends hearth.MacroCommonsSca
   private def checked(
       sc: Expr[StringContext],
       what: String,
-      validate: String => Either[String, String]
+      validate: String => Either[arch4s.core.ValidationErrors, String]
   ): Either[String, String] =
     for
       lit <- literalParts(sc).flatMap {
@@ -38,7 +38,9 @@ final private[macros] class NameMacros(q: Quotes) extends hearth.MacroCommonsSca
         case other        =>
           Left(s"""$what"..." accepts a single string literal, got ${other.size} parts - no interpolation allowed""")
       }
-      _ <- validate(lit).left.map(e => s"""invalid $what"..." literal "$lit": $e""")
+      _ <- validate(lit).left.map(errs =>
+        s"""invalid $what"..." literal "$lit":\n${errs.messages.map(m => s"  - $m").mkString("\n")}"""
+      )
     yield lit
 
   /** Extracts the literal parts of a `StringContext("...")` expression. The spliced `'sc` of an extension method
@@ -64,8 +66,8 @@ private[macros] object NameMacros:
   def pkgImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.Package] =
     new NameMacros(q).pkgImpl(sc, args)
 
-  def classNameImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.ClassName] =
-    new NameMacros(q).classNameImpl(sc, args)
+  def typeNameImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.TypeName] =
+    new NameMacros(q).typeNameImpl(sc, args)
 
   def methodNameImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.MethodName] =
     new NameMacros(q).methodNameImpl(sc, args)

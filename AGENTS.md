@@ -12,10 +12,10 @@ Multi-module sbt build (mirrors TNG/ArchUnit's separation):
 
 ```
 core/       arch4s-core       backend-agnostic model: ScalaClasses, ScalaClass, Member, Dependency, PackagePattern,
-                              opaque name types (Package, ClassName, MethodName) + NameValidation
+                              opaque name types (Package, TypeName, MethodName) + NameError/ValidationErrors + NameValidation
 lang/       arch4s-lang       ArchRule, EvaluationResult, Violation + the rule DSL (incl. `in pkg"..."` overloads
-                              and ClassTag entry points theClass[T]/aClass[T])
-macros/     arch4s-macros     compile-time validated interpolators pkg"..."/className"..."/methodName"..."
+                              and the single ClassTag entry point theClass[T])
+macros/     arch4s-macros     compile-time validated interpolators pkg"..."/typeName"..."/methodName"..."
                               (Hearth-based; JVM only, runs inside the compiler)
 importer/   arch4s-importer   TastyImporter: .tasty files (dirs/jars) -> core model, via scala3-tasty-inspector
 library/    arch4s-library    ready-made rules: Slices.noPackageCycles, Architectures.layeredArchitecture
@@ -47,13 +47,18 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
   The DSL verbs (`in`, `access`, `not`) are top-level defs with a
   `using RuleScope` parameter filled by the `should` block's context function -
   that is what makes them callable bare inside the block. Braces form works too.
-  `pkg"..."`/`className"..."` are macro interpolators from arch4s-macros that
-  validate the literal at compile time; `Package("...")`/`ClassName("...")`
-  construct the same validated values at runtime. `..` in a
+  `pkg"..."`/`typeName"..."` are macro interpolators from arch4s-macros that
+  validate the literal at compile time; `Package("...")`/`TypeName("...")`
+  construct the same validated values at runtime (failures are a non-empty
+  sorted set of the NameError enum). `..` in a
   package pattern is the ArchUnit wildcard (any number of segments).
-  `in` is overloaded on the opaque types `Package`/`ClassName`; overloads share
-  erasure, so they carry `@targetName`. Single classes go through `ClassTag`:
-  `theClass[com.myapp.Foo]` / `aClass[com.myapp.Foo]` (not `Foo.class`).
+  `in` is overloaded on the opaque types `Package`/`TypeName`; overloads share
+  erasure, so they carry `@targetName`. Single types go through `ClassTag`:
+  `theClass[com.myapp.Foo]` (root and, via a given Conversion in the
+  ClassSelector companion, selector) - not Java's `Foo.class`. Primitives and
+  arrays map to `scala.Int`/`scala.Array`; opaque types need `typeName"..."`
+  (ClassTag erases them) and are recorded as their own deps by the importer.
+  `check` throws; `checkEither` returns Either[NonEmptyViolations, Unit].
 - Rules run test-framework style (no sbt plugin): tests import the compiled
   `.tasty` via `TastyImporter.importSystemProperty(...)` and call `rule.check(...)`.
   The build passes the class directory as a system property and forks the test JVM

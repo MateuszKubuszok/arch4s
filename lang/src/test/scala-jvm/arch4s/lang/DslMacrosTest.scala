@@ -3,8 +3,8 @@ package arch4s.lang
 import arch4s.core.*
 import arch4s.macros.*
 
-/** JVM-only: exercises the compile-time validated interpolators from arch4s-macros (`pkg"..."`, `className"..."`) in
-  * the DSL.
+/** JVM-only: exercises the compile-time validated interpolators from arch4s-macros (`pkg"..."`, `typeName"..."`) in the
+  * DSL.
   */
 class DslMacrosTest extends munit.FunSuite:
   private def cls(pkg: String, name: String, deps: String*): ScalaClass =
@@ -44,16 +44,16 @@ class DslMacrosTest extends munit.FunSuite:
   }
 
   test("`classes in className\"...\"` and `in className\"...\"` segment") {
-    val sel = classes in className"com.myapp.web.WebController"
+    val sel = classes in typeName"com.myapp.web.WebController"
     assert(sel.matchesClass(web))
     assert(!sel.matchesClass(service))
     val rule = classes.should:
-      in(className"com.myapp.web.WebController"):
+      in(typeName"com.myapp.web.WebController"):
         not(access(classes in pkg"com.myapp..infra"))
     rule.check(model)
   }
 
-  test("theClass[T] / aClass[T] with ClassTag inside interpolator-based rules") {
+  test("theClass[T] root and selector with ClassTag inside interpolator-based rules") {
     val rule = theClass[Widget].should:
       not(access(classes in pkg"com.myapp.."))
     rule.check(model)
@@ -63,7 +63,7 @@ class DslMacrosTest extends munit.FunSuite:
     val err = intercept[Arch4sAssertionError](rule.check(ScalaClasses(List(badWidget, service, infra, web))))
     assert(err.getMessage.contains("arch4s.lang.Widget"), err.getMessage)
 
-    val sel = aClass[Widget]
+    val sel: ClassSelector = theClass[Widget]
     assert(sel.matchesClass(widget) && !sel.matchesClass(service))
   }
 
@@ -71,7 +71,7 @@ class DslMacrosTest extends munit.FunSuite:
     val p: arch4s.core.Package = pkg"com.myapp..web"
     assertEquals(p.value, "com.myapp..web")
     assert(PackagePattern.matches(p, "com.myapp.app.web"))
-    assertEquals(className"com.myapp.Foo".value, "com.myapp.Foo")
+    assertEquals(typeName"com.myapp.Foo".value, "com.myapp.Foo")
     assertEquals(methodName"com.myapp.Foo.bar".value, "com.myapp.Foo.bar")
   }
 end DslMacrosTest

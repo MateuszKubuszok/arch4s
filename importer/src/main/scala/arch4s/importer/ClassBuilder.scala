@@ -10,6 +10,10 @@ private[importer] object Names:
   def normalizeModuleClass(fullName: String): String =
     if fullName.endsWith("$") then fullName.dropRight(1) else fullName
 
+  /** Opaque type symbols owned by a module have names like `Ids$.UserId`; tasty-style is `Ids.UserId`. */
+  def normalizeOpaqueName(fullName: String): String =
+    normalizeModuleClass(fullName.replace("$.", "."))
+
 private object ClassBuilder:
   def build(using q: Quotes)(cd: q.reflect.ClassDef): ScalaClass =
     import q.reflect.*
@@ -68,12 +72,17 @@ private object ClassBuilder:
 
   private def classRefOfType(using q: Quotes)(tp: q.reflect.TypeRepr): Option[ClassRef] =
     import q.reflect.*
-    val t = tp.dealias
-    t.classSymbol.filter(_.exists) match
-      case Some(s) => Some(ClassRef(Names.normalizeModuleClass(s.fullName)))
-      case None    =>
-        val ts = t.typeSymbol
-        if ts.exists && ts.isClassDef then Some(ClassRef(Names.normalizeModuleClass(ts.fullName))) else None
+    // opaque types must be checked BEFORE dealias: dealias ignores the opaque scope and would
+    // erase the alias to its underlying type
+    val ts0 = tp.typeSymbol
+    if ts0.exists && ts0.flags.is(Flags.Opaque) then Some(ClassRef(Names.normalizeOpaqueName(ts0.fullName)))
+    else
+      val t = tp.dealias
+      t.classSymbol.filter(_.exists) match
+        case Some(s) => Some(ClassRef(Names.normalizeModuleClass(s.fullName)))
+        case None    =>
+          val ts = t.typeSymbol
+          if ts.exists && ts.isClassDef then Some(ClassRef(Names.normalizeModuleClass(ts.fullName))) else None
 
   private def classFlags(using q: Quotes)(f: q.reflect.Flags): Set[ClassFlag] =
     import q.reflect.*

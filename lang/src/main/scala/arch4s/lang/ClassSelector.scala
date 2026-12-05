@@ -1,9 +1,8 @@
 package arch4s.lang
 
-import arch4s.core.{ClassFlag, ClassName, Package, PackagePattern, ScalaClass}
+import arch4s.core.{ClassFlag, Package, PackagePattern, ScalaClass, TypeName}
 
 import scala.annotation.targetName
-import scala.reflect.ClassTag
 
 /** A described predicate over the imported model: `predicate` is a plain `ScalaClass => Boolean` function;
   * `description` is used in rule descriptions and violation messages.
@@ -11,12 +10,13 @@ import scala.reflect.ClassTag
 object ClassSelector:
   val all: ClassSelector = ClassSelector(_ => true, "classes")
 
-  /** Selector for a single class via `ClassTag` - the Scala replacement for Java's `Foo.class`:
-    * `aClass[com.example.Foo]`.
+  /** A `theClass[T]` root is also a selector for that class: `access(theClass[com.x.Foo])`. (Lives in this companion so
+    * it is found through the implicit scope of `ClassSelector`.)
     */
-  def aClass[T](using ct: ClassTag[T]): ClassSelector =
-    val name = ClassName.fromClassTag[T]
-    ClassSelector(_.ref.fullName == name.value, s"class '${name.value}'")
+  given Conversion[ClassesRoot, ClassSelector] =
+    _.selectedClass match
+      case Some(t) => ClassSelector.all.in(t)
+      case None    => ClassSelector.all
 
 final case class ClassSelector(predicate: ScalaClass => Boolean, description: String):
   /** `classes in pkg"com.myapp..web"` - the `pkg"..."` interpolator (arch4s-macros) validates the literal at compile
@@ -31,9 +31,9 @@ final case class ClassSelector(predicate: ScalaClass => Boolean, description: St
     )
 
   /** `classes in className"com.myapp.Foo"` - exact class by name. */
-  @targetName("inClassName")
-  infix def in(c: ClassName): ClassSelector =
-    ClassSelector(c2 => predicate(c2) && c2.ref.fullName == c.value, s"$description in class '${c.value}'")
+  @targetName("inTypeName")
+  infix def in(t: TypeName): ClassSelector =
+    ClassSelector(c2 => predicate(c2) && c2.ref.fullName == t.value, s"$description in type '${t.value}'")
 
   def that(p: ScalaClass => Boolean, predicateDescription: String): ClassSelector =
     ClassSelector(c => predicate(c) && p(c), s"$description that $predicateDescription")
@@ -44,7 +44,7 @@ final case class ClassSelector(predicate: ScalaClass => Boolean, description: St
   def or(other: ClassSelector): ClassSelector =
     ClassSelector(c => predicate(c) || other.predicate(c), s"$description or ${other.description}")
 
-  def annotatedWith(annotation: ClassName): ClassSelector =
+  def annotatedWith(annotation: TypeName): ClassSelector =
     that(c => c.annotations.exists(a => annotation.matchesFullName(a.fullName)), s"annotated with ${annotation.value}")
 
   def haveNameMatching(regex: String): ClassSelector =

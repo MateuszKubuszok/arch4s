@@ -15,10 +15,10 @@ class ArchitectureTest extends munit.FunSuite:
   val imported: ScalaClasses = TastyImporter.importSystemProperty("arch4s.appClasses")
 
   test("the example app is imported from tasty") {
-    assert(imported.byFullName(className"com.example.app.web.WebController").isDefined)
-    assert(imported.byFullName(className"com.example.app.service.UserService").isDefined)
-    assert(imported.byFullName(className"com.example.app.infra.db.UserRepository").isDefined)
-    val web = imported.byFullName(className"com.example.app.web.WebController").get
+    assert(imported.byFullName(typeName"com.example.app.web.WebController").isDefined)
+    assert(imported.byFullName(typeName"com.example.app.service.UserService").isDefined)
+    assert(imported.byFullName(typeName"com.example.app.infra.db.UserRepository").isDefined)
+    val web = imported.byFullName(typeName"com.example.app.web.WebController").get
     assert(
       web.dependencies.exists(_.target.fullName == "com.example.app.service.UserService"),
       s"web deps: ${web.dependencies.map(_.target.fullName)}"
@@ -54,10 +54,10 @@ class ArchitectureTest extends munit.FunSuite:
     assert(err.getMessage.contains("com.example.app.service.UserService"), err.getMessage)
   }
 
-  test("ClassTag instead of Java's ClassName.class: no web class may access the repository") {
+  test("theClass[T] via ClassTag instead of Java's Foo.class: no web class may access the repository") {
     val rule = classes.should:
       in(pkg"com.example.app..web"):
-        not(access(aClass[com.example.app.infra.db.UserRepository]))
+        not(access(theClass[com.example.app.infra.db.UserRepository]))
     rule.check(imported)
   }
 
@@ -65,17 +65,17 @@ class ArchitectureTest extends munit.FunSuite:
     val rule = theClass[WebController].should:
       not(access(classes in pkg"com.example.app..infra"))
     rule.check(imported)
-    // and a rule about the service via className"..." string literal
+    // and a rule about the service via typeName"..." string literal
     val serviceRule = classes.should:
-      in(className"com.example.app.service.UserService"):
+      in(typeName"com.example.app.service.UserService"):
         not(access(classes in pkg"com.example.app..web"))
     serviceRule.check(imported)
   }
 
-  test("custom predicates with `that` - web must not use UserService specifically via ClassTag") {
+  test("theClass[T] as selector combined with `that` predicates") {
     val rule = classes.should:
       in(pkg"com.example.app..web"):
-        not(access(aClass[UserService].and(classes that (_.isFinal, "are final"))))
+        not(access((theClass[UserService]: ClassSelector).and(classes that (_.isFinal, "are final"))))
     rule.check(imported) // WebController is not final, so the and-selector matches nothing
   }
 

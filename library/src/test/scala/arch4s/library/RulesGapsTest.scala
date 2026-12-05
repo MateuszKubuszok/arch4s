@@ -192,7 +192,7 @@ class RulesGapsTest extends munit.FunSuite:
         cls("com.app.other", "X")
       )
     )
-    val modules = Modules.modulesByAnnotation(model, ClassName("com.app.ModuleMarker"))
+    val modules = Modules.modulesByAnnotation(model, TypeName("com.app.ModuleMarker"))
     assert(modules.contains("com.app.m1"))
     assert(modules.contains("com.app.m2"))
     assert(modules("com.app.m1").map(_.simpleName).contains("A"))
@@ -207,7 +207,7 @@ class RulesGapsTest extends munit.FunSuite:
         cls("com.app.m2", "B")
       )
     )
-    Modules.noCyclicModuleDependencies(ClassName("com.app.ModuleMarker")).check(acyclic)
+    Modules.noCyclicModuleDependencies(TypeName("com.app.ModuleMarker")).check(acyclic)
     val cyclic = ScalaClasses(
       List(
         annotatedCls("com.app.m1", "M1", "com.app.ModuleMarker", "com.app.m2.B"),
@@ -216,7 +216,7 @@ class RulesGapsTest extends munit.FunSuite:
       )
     )
     val err = intercept[Arch4sAssertionError](
-      Modules.noCyclicModuleDependencies(ClassName("com.app.ModuleMarker")).check(cyclic)
+      Modules.noCyclicModuleDependencies(TypeName("com.app.ModuleMarker")).check(cyclic)
     )
     assert(err.getMessage.contains("module dependency cycle"), err.getMessage)
     assert(err.getMessage.contains("com.app.m1") && err.getMessage.contains("com.app.m2"), err.getMessage)

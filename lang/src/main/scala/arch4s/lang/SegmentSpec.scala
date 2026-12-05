@@ -1,6 +1,6 @@
 package arch4s.lang
 
-import arch4s.core.{ClassName, MemberKind, Package, PackagePattern, ScalaClass}
+import arch4s.core.{MemberKind, Package, PackagePattern, ScalaClass, TypeName}
 
 /** One access directive inside a segment: dependencies to `target` are allowed (`permissions`) or forbidden
   * (`prohibitions`). `originKinds` restricts the directive to dependencies originating from members of those kinds
@@ -24,7 +24,7 @@ end Directive
   */
 final case class SegmentSpec(
     pattern: Option[Package],
-    className: Option[ClassName] = None,
+    className: Option[TypeName] = None,
     permissions: List[Directive] = Nil,
     prohibitions: List[Directive] = Nil,
     onlyBeAccessedBy: List[ClassSelector] = Nil,

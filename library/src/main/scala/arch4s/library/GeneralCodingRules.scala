@@ -1,6 +1,6 @@
 package arch4s.library
 
-import arch4s.core.{ClassName, Package}
+import arch4s.core.{Package, TypeName}
 import arch4s.lang.*
 
 /** General coding rules, the equivalent of ArchUnit's `GeneralCodingRules`. Each rule is expressed with the standard

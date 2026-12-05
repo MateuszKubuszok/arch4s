@@ -17,7 +17,7 @@ class NameInterpolatorTest extends munit.FunSuite:
   }
 
   test("className\"...\" and methodName\"...\" produce validated names") {
-    val c: ClassName = className"com.example.Foo"
+    val c: TypeName = typeName"com.example.Foo"
     assertEquals(c.value, "com.example.Foo")
     val m: MethodName = methodName"com.example.Foo.bar"
     assertEquals(m.value, "com.example.Foo.bar")
@@ -30,8 +30,8 @@ class NameInterpolatorTest extends munit.FunSuite:
     assert(fails("""import arch4s.macros.*; val x = pkg"com...web""""), "'...' must be rejected")
     assert(fails("""import arch4s.macros.*; val x = pkg"9bad.web""""), "digit-leading segment must be rejected")
     assert(fails("""import arch4s.macros.*; val x = pkg"""""""), "empty must be rejected")
-    assert(fails("""import arch4s.macros.*; val x = className"com..Foo""""), "wildcard in class name must be rejected")
-    assert(fails("""import arch4s.macros.*; val x = className"com.Foo!""""), "illegal char must be rejected")
+    assert(fails("""import arch4s.macros.*; val x = typeName"com..Foo""""), "wildcard in class name must be rejected")
+    assert(fails("""import arch4s.macros.*; val x = typeName"com.Foo!""""), "illegal char must be rejected")
     assert(fails("""import arch4s.macros.*; val x = methodName"foo bar""""), "space must be rejected")
     assert(
       fails("""import arch4s.macros.*; val s = "com.x"; val x = pkg"$s""""),
@@ -43,7 +43,7 @@ class NameInterpolatorTest extends munit.FunSuite:
     inline def compiles(inline code: String): Boolean = typeCheckErrors(code).isEmpty
 
     assert(compiles("""import arch4s.macros.*; val x = pkg"com.example..web""""))
-    assert(compiles("""import arch4s.macros.*; val x = className"com.example.Foo""""))
+    assert(compiles("""import arch4s.macros.*; val x = typeName"com.example.Foo""""))
     assert(compiles("""import arch4s.macros.*; val x = methodName"bar""""))
   }
 

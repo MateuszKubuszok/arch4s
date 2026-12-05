@@ -21,13 +21,13 @@ class DslGapsTest extends munit.FunSuite:
 
   test("in(className\"...\") segment restricts the rule to a single class") {
     val rule = classes.should:
-      in(ClassName("com.myapp.web.WebController")):
+      in(TypeName("com.myapp.web.WebController")):
         not(access(classes in Package("com.myapp..domain")))
     val err = intercept[Arch4sAssertionError](rule.check(model))
     assert(err.getMessage.contains("com.myapp.web.WebController"))
     // service does not access web, so a prohibition about web passes for it
     val ok = classes.should:
-      in(ClassName("com.myapp.service.UserService")):
+      in(TypeName("com.myapp.service.UserService")):
         not(access(classes in Package("com.myapp..web")))
     ok.check(model)
   }
@@ -99,7 +99,7 @@ class DslGapsTest extends munit.FunSuite:
     val plain = cls("com.myapp.domain", "Plain")
     val sel = classes
       .that(_.isCaseClass, "are case classes")
-      .annotatedWith(ClassName("com.myapp.Marker"))
+      .annotatedWith(TypeName("com.myapp.Marker"))
       .haveNameMatching("Us.r")
     assert(sel.matchesClass(caseCls))
     assert(!sel.matchesClass(plain))

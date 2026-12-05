@@ -23,7 +23,7 @@ libraryDependencies ++= Seq(
   "com.kubuszok" %% "arch4s-lang" % "0.1.0",
   "com.kubuszok" %% "arch4s-library" % "0.1.0",
   "com.kubuszok" %% "arch4s-importer" % "0.1.0" % Test,
-  // compile-time validated name literals (pkg"...", className"...") - JVM only, test scope
+  // compile-time validated name literals (pkg"...", typeName"...") - JVM only, test scope
   "com.kubuszok" % "arch4s-macros_3" % "0.1.0" % Test
 )
 
@@ -57,7 +57,8 @@ class ArchitectureTest extends munit.FunSuite:
 ```
 
 `rule.check(imported)` throws an `Arch4sAssertionError` listing every violation with the origin member and
-`file:line`, e.g.:
+`file:line`; the non-throwing `rule.checkEither(imported)` returns `Either[NonEmptyViolations, Unit]` instead.
+E.g.:
 
 ```
 Architecture rule violated: classes should
@@ -84,7 +85,7 @@ imported classes outside the segment's own package must match one of them. Rules
 a rule is a plain function `ScalaClasses => EvaluationResult` (`ArchRule(description, evaluate)`), so
 `rule.evaluate.andThen(...)` and `rule(classes)` work too.
 
-### Compile-time validated names: `pkg"..."`, `className"..."`, `methodName"..."`
+### Compile-time validated names: `pkg"..."`, `typeName"..."`, `methodName"..."`
 
 Selectors and segments take **opaque, validated name types** instead of raw strings. The interpolators from
 `arch4s-macros` (a JVM-only test dependency, implemented with [Hearth](https://github.com/kubuszok/hearth))
@@ -93,26 +94,35 @@ nothing at runtime:
 
 ```scala
 classes in pkg"com.myapp..web"              // Package: '..' wildcard allowed
-classes in className"com.myapp.web.Foo"     // ClassName: exact class
+classes in typeName"com.myapp.web.Foo"      // TypeName: exact type (generic args allowed)
+classes in typeName"scala.List[scala.Int]"  // -> the erased class scala.collection.immutable.List in the model
 methodName"com.myapp.web.Foo.run"           // MethodName
 ```
 
 (`package"..."`/`class"..."` are not possible — `package` and `class` are Scala keywords and cannot be
-interpolator names.) Outside macro-enabled code, `Package("...")`/`ClassName("...")` construct the same
-validated values at runtime.
+interpolator names.) Outside macro-enabled code, `Package("...")`/`TypeName("...")` construct the same
+validated values at runtime. Validation failures are structured: `fromString` returns
+`Either[ValidationErrors, _]` where `ValidationErrors` is a non-empty `SortedSet` of the `NameError` enum
+(`Empty`, `TripleDot`, `InvalidSegment(segment)`, `WildcardNotAllowed`) - match on structure, not on message strings.
 
 **Why the double dots?** `..` is ArchUnit's wildcard: `com.myapp..web` matches `com.myapp.web` and any deeper
 package ending in `web` (`com.myapp.app.web`, ...) — zero or more segments in between. `pkg"com.myapp..web"`
 accepts `..` explicitly and rejects malformed patterns like `com.myapp...web`.
 
-### `ClassTag` instead of `Foo.class`
+### `ClassTag` instead of `Foo.class` — one name: `theClass[T]`
 
-Where Java ArchUnit passes `WebController.class`, use a `ClassTag` — obtained implicitly:
+Where Java ArchUnit passes `WebController.class`, use a `ClassTag` — obtained implicitly. `theClass[T]` is the
+single entry point, usable both as a rule root and as a selector:
 
 ```scala
-theClass[com.myapp.web.WebController].should: ...   // rule about one class
-access(aClass[com.myapp.infra.db.UserRepository])   // selector for one class
+theClass[com.myapp.web.WebController].should: ...        // rule about one class
+access(theClass[com.myapp.infra.db.UserRepository])      // selector for one class
 ```
+
+Primitives, arrays and objects are translated to their model names: `theClass[Int]` -> `scala.Int`,
+`theClass[Array[String]]` -> `scala.Array`, `theClass[Foo.type]` -> `com.example.Foo`. Opaque types are erased by
+`ClassTag`, so for them use `typeName"com.example.UserId"` (the importer records opaque types as their own
+dependency targets, not dealiased).
 
 ### More entry points and verbs
 
@@ -163,9 +173,9 @@ Selectors also support `that(predicate, description)`, `and`, `or`, `annotatedWi
 
 | Module | Contents | Platforms |
 |---|---|---|
-| `arch4s-core` | backend-agnostic model: `ScalaClasses`, `ScalaClass`, `Member`, `Dependency`, `PackagePattern` | JVM, JS, Native |
+| `arch4s-core` | backend-agnostic model: `ScalaClasses`, `ScalaClass`, `Member`, `Dependency`, `PackagePattern`, opaque name types (`Package`, `TypeName`, `MethodName`) + structured `NameError` validation | JVM, JS, Native |
 | `arch4s-lang` | `ArchRule`, `EvaluationResult`, `Violation`, the DSL | JVM, JS, Native |
-| `arch4s-macros` | compile-time validated interpolators `pkg"..."`, `className"..."`, `methodName"..."` (Hearth-based) | JVM only |
+| `arch4s-macros` | compile-time validated interpolators `pkg"..."`, `typeName"..."`, `methodName"..."` (Hearth-based) | JVM only |
 | `arch4s-library` | `Architectures`, `Slices`, `Freeze`, `PlantUml`, `Metrics`, `Modules`, `GeneralCodingRules` | JVM, JS, Native |
 | `arch4s-importer` | `TastyImporter` (TASTy → model via `scala3-tasty-inspector`; needs `scala3-compiler` at runtime) | JVM only |
 | `arch4s-example` | demo app + munit architecture tests over its own `.tasty` | JVM only |
@@ -197,7 +207,7 @@ Covered, mapping to ArchUnit's API:
   arch4s-macros), `access`/`not` (permissions and
   prohibitions), `onlyBeAccessedBy` (reverse dependencies), member-level verbs (`methods`, `fields`,
   `members`, `codeUnits`), selector predicates (`that`, `annotatedWith`, `haveNameMatching`, `withFlag`),
-  single-class selection via `ClassTag` (`theClass[Foo]`, `aClass[Foo]` instead of Java's `Foo.class`),
+  single-type selection via `ClassTag` (`theClass[Foo]` as root and selector, instead of Java's `Foo.class`),
   rule composition (`and`/`or`/`as`), `priority`, `allowEmptyShould`.
 - **Library**: layered/onion/hexagonal architectures, package and class cycle detection, freezing rules
   (`ViolationStore`, `TextFileViolationStore` on JVM), PlantUML dependency diagrams, Lakos metrics,

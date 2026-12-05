@@ -8,7 +8,7 @@ final case class ScalaClasses(classes: List[ScalaClass]):
   def inPackage(pattern: Package): ScalaClasses =
     ScalaClasses(classes.filter(c => PackagePattern.matches(pattern, c.packageName)))
 
-  def byFullName(name: ClassName): Option[ScalaClass] =
+  def byFullName(name: TypeName): Option[ScalaClass] =
     classes.find(_.ref.fullName == name.value)
 
   /** Low-level lookup by raw full name (model data, not a validated literal). */

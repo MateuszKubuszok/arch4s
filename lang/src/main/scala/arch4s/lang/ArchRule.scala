@@ -2,6 +2,10 @@ package arch4s.lang
 
 import arch4s.core.ScalaClasses
 
+/** A non-empty list of violations - the failure side of `ArchRule.checkEither`. */
+final case class NonEmptyViolations(violations: List[Violation]):
+  require(violations.nonEmpty, "NonEmptyViolations must not be empty")
+
 /** Thrown by [[ArchRule.check]] when a rule is violated. Carries a formatted report. */
 final class Arch4sAssertionError(message: String) extends AssertionError(message)
 
@@ -35,6 +39,24 @@ object ArchRule:
         throw Arch4sAssertionError(
           s"Architecture rule '${rule.description}' applied to no classes (use allowEmptyShould to permit this)"
         )
+
+    /** Non-throwing variant of [[check]]: `Left` carries the non-empty list of violations (including the empty-should
+      * case), `Right(())` means the rule holds.
+      */
+    def checkEither(classes: ScalaClasses): Either[NonEmptyViolations, Unit] =
+      val result = rule.evaluate(classes)
+      if result.hasViolation then Left(NonEmptyViolations(result.violations))
+      else if result.considered == 0 && !rule.allowEmpty then
+        Left(
+          NonEmptyViolations(
+            List(
+              Violation(
+                s"Architecture rule '${rule.description}' applied to no classes (use allowEmptyShould to permit this)"
+              )
+            )
+          )
+        )
+      else Right(())
 
     def and(other: ArchRule): ArchRule =
       ArchRule(

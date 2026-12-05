@@ -35,27 +35,65 @@ class DslNamesTest extends munit.FunSuite:
     assert(err.getMessage.contains("arch4s.lang.Widget"), err.getMessage)
   }
 
-  test("aClass[T] selector via ClassTag matches exactly that class") {
-    val sel = aClass[Widget]
+  test("theClass[T] works as a selector too (single name for root and selector)") {
+    val sel: ClassSelector = theClass[Widget]
     assert(sel.matchesClass(widget))
     assert(!sel.matchesClass(service))
     val rule = classes.should:
       in(Package("com.myapp..web")):
-        not(access(aClass[Widget]))
+        not(access(theClass[Widget]))
     rule.check(model) // web does not access widget
     val badWeb = web.copy(dependencies = List(Dependency(web.ref, None, ClassRef("arch4s.lang.Widget"), DepKind.Call)))
     val err = intercept[Arch4sAssertionError](rule.check(ScalaClasses(List(widget, service, badWeb))))
     assert(err.getMessage.contains("arch4s.lang.Widget"), err.getMessage)
   }
 
-  test("in with runtime-validated Package / ClassName") {
+  test("in with runtime-validated Package / TypeName") {
     val inService = classes in Package("com.myapp..service")
     assert(inService.matchesClass(service))
     assert(!inService.matchesClass(web))
-    val webOnly = classes in ClassName("com.myapp.web.WebController")
+    val webOnly = classes in TypeName("com.myapp.web.WebController")
     assert(webOnly.matchesClass(web))
     assert(!webOnly.matchesClass(service))
     intercept[IllegalArgumentException](Package("com...x"))
-    intercept[IllegalArgumentException](ClassName("com..Foo"))
+    intercept[IllegalArgumentException](TypeName("com..Foo"))
+  }
+
+  test("theClass[T] translates primitives and arrays to their model names") {
+    // a class depending on scala.Int / scala.Array, as the importer would record them
+    val withPrim = web.copy(dependencies =
+      web.dependencies ++ List(
+        Dependency(web.ref, None, ClassRef("scala.Int"), DepKind.TypeReference),
+        Dependency(web.ref, None, ClassRef("scala.Array"), DepKind.TypeReference)
+      )
+    )
+    val m = ScalaClasses(List(widget, service, withPrim))
+    val rule = classes.should:
+      in(Package("com.myapp..web")):
+        not(access((theClass[Int]: ClassSelector) or (theClass[Array[String]]: ClassSelector)))
+    val Left(violations) = rule.checkEither(m)
+    assert(violations.violations.exists(_.description.contains("scala.Int")), violations.violations.mkString)
+    assert(violations.violations.exists(_.description.contains("scala.Array")), violations.violations.mkString)
+  }
+
+  test("checkEither is the non-throwing variant of check") {
+    val rule = classes.should:
+      in(Package("com.myapp..web")):
+        not(access(classes in Package("com.myapp..service")))
+    // web -> service exists, so the rule is violated: Left with non-empty violations, no throw
+    val Left(violations) = rule.checkEither(model)
+    assert(violations.violations.nonEmpty)
+    assert(violations.violations.exists(_.description.contains("com.myapp.service.UserService")))
+    // a passing rule gives Right(())
+    val ok = classes.should:
+      in(Package("com.myapp..web")):
+        not(access(classes in Package("com.myapp..infra")))
+    assertEquals(ok.checkEither(model), Right(()))
+    // empty-should also lands in Left
+    val empty = classes.should:
+      in(Package("com.nonexistent..")):
+        not(access(classes in Package("com.myapp..")))
+    val Left(emptyViolations) = empty.checkEither(model)
+    assert(emptyViolations.violations.exists(_.description.contains("applied to no classes")))
   }
 end DslNamesTest

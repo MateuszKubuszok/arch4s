@@ -8,24 +8,24 @@ class TastyImporterTest extends munit.FunSuite:
 
   test("imports fixture classes from tasty files") {
     assert(
-      imported.byFullName(ClassName("arch4s.importer.fixtures.alpha.AlphaService")).isDefined,
+      imported.byFullName(TypeName("arch4s.importer.fixtures.alpha.AlphaService")).isDefined,
       "AlphaService missing"
     )
-    assert(imported.byFullName(ClassName("arch4s.importer.fixtures.beta.BetaRepo")).isDefined, "BetaRepo missing")
+    assert(imported.byFullName(TypeName("arch4s.importer.fixtures.beta.BetaRepo")).isDefined, "BetaRepo missing")
     assert(
-      imported.byFullName(ClassName("arch4s.importer.fixtures.beta.BetaHelper")).isDefined,
+      imported.byFullName(TypeName("arch4s.importer.fixtures.beta.BetaHelper")).isDefined,
       "BetaHelper (object) missing"
     )
-    assert(imported.byFullName(ClassName("arch4s.importer.fixtures.gamma.GammaImpl")).isDefined, "GammaImpl missing")
+    assert(imported.byFullName(TypeName("arch4s.importer.fixtures.gamma.GammaImpl")).isDefined, "GammaImpl missing")
   }
 
   test("captures package names and class flags") {
-    val alpha = imported.byFullName(ClassName("arch4s.importer.fixtures.alpha.AlphaService")).get
+    val alpha = imported.byFullName(TypeName("arch4s.importer.fixtures.alpha.AlphaService")).get
     assertEquals(alpha.packageName, "arch4s.importer.fixtures.alpha")
     assert(alpha.isCaseClass, "AlphaService should be a case class")
-    val helper = imported.byFullName(ClassName("arch4s.importer.fixtures.beta.BetaHelper")).get
+    val helper = imported.byFullName(TypeName("arch4s.importer.fixtures.beta.BetaHelper")).get
     assert(helper.isObject, "BetaHelper should be an object")
-    val gamma = imported.byFullName(ClassName("arch4s.importer.fixtures.gamma.GammaImpl")).get
+    val gamma = imported.byFullName(TypeName("arch4s.importer.fixtures.gamma.GammaImpl")).get
     assert(
       gamma.parents.contains(ClassRef("arch4s.importer.fixtures.gamma.GammaTrait")),
       s"GammaImpl parents: ${gamma.parents}"
@@ -37,7 +37,7 @@ class TastyImporterTest extends munit.FunSuite:
   }
 
   test("captures call dependencies attributed to members") {
-    val alpha = imported.byFullName(ClassName("arch4s.importer.fixtures.alpha.AlphaService")).get
+    val alpha = imported.byFullName(TypeName("arch4s.importer.fixtures.alpha.AlphaService")).get
     val targets = alpha.dependencies.map(_.target.fullName).distinct
     assert(targets.contains("arch4s.importer.fixtures.beta.BetaRepo"), s"targets: $targets")
     assert(targets.contains("arch4s.importer.fixtures.beta.BetaHelper"), s"targets: $targets")
@@ -49,7 +49,7 @@ class TastyImporterTest extends munit.FunSuite:
   }
 
   test("captures inheritance and annotation dependency edges") {
-    val gamma = imported.byFullName(ClassName("arch4s.importer.fixtures.gamma.GammaImpl")).get
+    val gamma = imported.byFullName(TypeName("arch4s.importer.fixtures.gamma.GammaImpl")).get
     assert(
       gamma.dependencies.exists(d =>
         d.kind == DepKind.Inheritance && d.target.fullName == "arch4s.importer.fixtures.gamma.GammaTrait"
@@ -65,17 +65,17 @@ class TastyImporterTest extends munit.FunSuite:
   }
 
   test("captures members with signatures and source positions") {
-    val repo = imported.byFullName(ClassName("arch4s.importer.fixtures.beta.BetaRepo")).get
+    val repo = imported.byFullName(TypeName("arch4s.importer.fixtures.beta.BetaRepo")).get
     val find = repo.methods.find(_.name == "find")
     assert(find.isDefined, s"methods: ${repo.methods.map(_.name)}")
     assert(find.get.parameterTypes.exists(_.endsWith("String")), s"params: ${find.get.parameterTypes}")
     assert(find.get.pos.isDefined, "member should have a source position")
-    val alpha = imported.byFullName(ClassName("arch4s.importer.fixtures.alpha.AlphaService")).get
+    val alpha = imported.byFullName(TypeName("arch4s.importer.fixtures.alpha.AlphaService")).get
     assert(alpha.fields.exists(_.name == "repo"), s"fields: ${alpha.fields.map(_.name)}")
   }
 
   test("captures @throws clauses and instance-of checks") {
-    val gamma = imported.byFullName(ClassName("arch4s.importer.fixtures.gamma.GammaImpl")).get
+    val gamma = imported.byFullName(TypeName("arch4s.importer.fixtures.gamma.GammaImpl")).get
     val parse = gamma.methods.find(_.name == "parse")
     assert(parse.isDefined, s"methods: ${gamma.methods.map(_.name)}")
     assert(
@@ -88,8 +88,23 @@ class TastyImporterTest extends munit.FunSuite:
     )
   }
 
+  test("opaque types are captured as their own type references (not dealiased)") {
+    val repo = imported.byFullName(TypeName("arch4s.importer.fixtures.opaque.UserRepo")).get
+    assert(
+      repo.dependencies.exists(d =>
+        d.kind == DepKind.TypeReference && d.target.fullName == "arch4s.importer.fixtures.opaque.Ids.UserId"
+      ),
+      s"deps: ${repo.dependencies.map(d => (d.kind, d.target.fullName))}"
+    )
+    // generic type argument is captured at the class level (erased), not as UserId[String]
+    assert(
+      repo.dependencies.exists(d => d.target.fullName == "scala.collection.immutable.List"),
+      s"deps: ${repo.dependencies.map(_.target.fullName)}"
+    )
+  }
+
   test("generic type references are captured") {
-    val alpha = imported.byFullName(ClassName("arch4s.importer.fixtures.alpha.AlphaService")).get
+    val alpha = imported.byFullName(TypeName("arch4s.importer.fixtures.alpha.AlphaService")).get
     assert(
       alpha.dependencies.exists(d =>
         d.kind == DepKind.TypeReference && d.target.fullName == "arch4s.importer.fixtures.beta.BetaRepo"

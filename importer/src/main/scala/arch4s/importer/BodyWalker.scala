@@ -59,6 +59,10 @@ private object BodyWalker:
             add(ClassRef(Names.normalizeModuleClass(o.fullName)), kind, posOf(tree))
 
       private def collectType(tp: TypeRepr, kind: DepKind, pos: Option[SourcePos]): Unit =
+        // opaque types first: dealias ignores the opaque scope and would erase the alias
+        val ts0 = tp.typeSymbol
+        if ts0.exists && ts0.flags.is(Flags.Opaque) then
+          add(ClassRef(Names.normalizeOpaqueName(ts0.fullName)), kind, pos)
         val t = tp.dealias
         classRefOfType(t).foreach(tt => add(tt, kind, pos))
         t match
@@ -97,6 +101,9 @@ private object BodyWalker:
         }.toOption
 
       private def classRefOfType(tp: TypeRepr): Option[ClassRef] =
+        val ts0 = tp.typeSymbol
+        if ts0.exists && ts0.flags.is(Flags.Opaque) then
+          return Some(ClassRef(Names.normalizeModuleClass(ts0.fullName).replace("$", ".")))
         val t = tp.dealias
         t.classSymbol.filter(_.exists) match
           case Some(s) => Some(ClassRef(Names.normalizeModuleClass(s.fullName)))
