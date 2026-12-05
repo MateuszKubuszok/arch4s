@@ -24,13 +24,13 @@ val commonSettings = Seq(
 // Version, publishTo, versionScheme, ci-release, git versioning come from the plugin.
 val publishSettings = Seq(
   organization := "com.kubuszok",
-  homepage := Some(uri("https://github.com/MateuszKubuszok/arch4s")),
+  homepage := Some(uri("https://github.com/kubuszok/arch4s")),
   organizationHomepage := Some(uri("https://kubuszok.com")),
   licenses := Seq("Apache-2.0" -> uri("https://www.apache.org/licenses/LICENSE-2.0")),
   scmInfo := Some(
     ScmInfo(
-      uri("https://github.com/MateuszKubuszok/arch4s/"),
-      "scm:git:git@github.com:MateuszKubuszok/arch4s.git"
+      uri("https://github.com/kubuszok/arch4s/"),
+      "scm:git:git@github.com:kubuszok/arch4s.git"
     )
   ),
   startYear := Some(2026),
@@ -40,7 +40,7 @@ val publishSettings = Seq(
   pomExtra := (
     <issueManagement>
       <system>GitHub issues</system>
-      <url>https://github.com/MateuszKubuszok/arch4s/issues</url>
+      <url>https://github.com/kubuszok/arch4s/issues</url>
     </issueManagement>
   ),
   projectType := ProjectType.ScalaLibrary
