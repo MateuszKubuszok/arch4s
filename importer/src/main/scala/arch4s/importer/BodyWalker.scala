@@ -20,8 +20,12 @@ private object BodyWalker:
         tree match
           case dd: DefDef =>
             withMember(dd.symbol.name)(traverseTreeChildren(tree)(owner))
-          case vd: ValDef =>
+          // a class-level field starts a new member; a method *parameter* (ValDef owned by a DefDef)
+          // must not - its type references belong to the enclosing method
+          case vd: ValDef if vd.symbol.maybeOwner.isClassDef =>
             withMember(vd.symbol.name)(traverseTreeChildren(tree)(owner))
+          case vd: ValDef =>
+            traverseTreeChildren(tree)(owner)
           case tt: TypeTree =>
             collectType(tt.tpe, DepKind.TypeReference, posOf(tree))
           case ta: TypeApply =>

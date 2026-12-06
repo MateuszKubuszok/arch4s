@@ -62,7 +62,8 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
   usable as rule root (`theType[Foo].should:`), selector (`access(theType[Foo])`,
   `types in theType[Foo]`, `in(theType"..."):` segment) and - via
   `scala.Dynamic` - member selector (`theType[Foo].bar` is a validated
-  `MethodName`, for use in `method(...)` origin restrictions). Not Java's
+  `MethodName`, for use in `method(...)` origin restrictions; matching is by
+  simple name, so overloads are indistinguishable). Not Java's
   `Foo.class`. Primitives and arrays map to `scala.Int`/`scala.Array`;
   opaque types keep their own name in the theType[T] macro (ClassTag would
   erase them) and are recorded as their own deps by the importer.

@@ -124,6 +124,7 @@ private object TypeBuilder:
     if f.is(Flags.Abstract) then b += MemberFlag.Abstract
     if f.is(Flags.Given) then b += MemberFlag.Given
     if f.is(Flags.ExtensionMethod) then b += MemberFlag.Extension
+    if f.is(Flags.Inline) then b += MemberFlag.Inline
     b.result()
 
   private def collectMembers(using q: Quotes)(sym: q.reflect.Symbol, ref: TypeRef): List[Member] =
@@ -133,14 +134,17 @@ private object TypeBuilder:
     all.filter(s => s.exists && !s.flags.is(Flags.Synthetic)).map { s =>
       val (kind, signature, returnType, parameterTypes) = s.tree match
         case dd: DefDef =>
-          val termParams = dd.paramss.flatMap(_.params).collect { case vd: ValDef => vd }
+          val allParams = dd.paramss.flatMap(_.params)
+          val termParams = allParams.collect { case vd: ValDef => vd }
+          val typeParams = allParams.collect { case td: TypeDef => td.name }
           val kind =
             if s.isClassConstructor then MemberKind.Constructor
             else if s.flags.is(Flags.ExtensionMethod) then MemberKind.Extension
             else MemberKind.Method
+          val tparams = if typeParams.isEmpty then "" else typeParams.mkString("[", ", ", "]")
           (
             kind,
-            s"${dd.name}(${termParams.map(p => s"${p.name}: ${p.tpt.tpe.show}").mkString(", ")}): ${dd.returnTpt.tpe.show}",
+            s"${dd.name}$tparams(${termParams.map(p => s"${p.name}: ${p.tpt.tpe.show}").mkString(", ")}): ${dd.returnTpt.tpe.show}",
             Some(dd.returnTpt.tpe.show),
             termParams.map(_.tpt.tpe.show)
           )

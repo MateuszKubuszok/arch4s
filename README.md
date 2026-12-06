@@ -136,7 +136,8 @@ method(theType[WebController].handle):                  // only dependencies fro
 
 `theType[Foo].handle` yields a validated `MethodName` (`com.myapp.web.WebController.handle`) — the member name
 is not checked against the imported model at compile time (that would require reading TASTy in the macro), so a
-typo simply matches no dependencies at check time.
+typo simply matches no dependencies at check time. Matching is by simple name, so overloaded methods are
+indistinguishable in `method(...)` rules.
 
 Primitives, arrays and objects are translated to their model names: `theType[Int]` -> `scala.Int`,
 `theType[Array[String]]` -> `scala.Array`, `theType[Foo.type]` -> `com.example.Foo`. Opaque types keep their

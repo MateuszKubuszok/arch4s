@@ -12,7 +12,7 @@ enum MemberKind:
   case Constructor, Method, Extension, Val, Var, TypeMember
 
 enum MemberFlag:
-  case Final, Private, Protected, Mutable, Lazy, Override, Abstract, Given, Extension
+  case Final, Private, Protected, Mutable, Lazy, Override, Abstract, Given, Extension, Inline
 
 enum DepKind:
   case Inheritance, TypeReference, Call, FieldAccess, Instantiation, Annotation, InstanceOf
