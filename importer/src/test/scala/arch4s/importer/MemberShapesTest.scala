@@ -4,16 +4,18 @@ import arch4s.core.*
 import arch4s.lang.*
 import arch4s.importer.fixtures.members.*
 
-/** Verifies that methods/extension methods with parameters, multiple parameter lists, `using` (given) clauses,
-  * varargs, default arguments, type parameters and `inline` defs are imported as members - and that dependencies
-  * in their bodies (including inline bodies) are attributed to the right member.
+/** Verifies that methods/extension methods with parameters, multiple parameter lists, `using` (given) clauses, varargs,
+  * default arguments, type parameters and `inline` defs are imported as members - and that dependencies in their bodies
+  * (including inline bodies) are attributed to the right member.
   */
 class MemberShapesTest extends munit.FunSuite:
   // build.sbt passes -Darch4s.testClasses=<Test/classDirectory> and forks the test JVM
   val imported: ScalaTypes = TastyImporter.importSystemProperty("arch4s.testClasses")
 
   private def memberOf(t: ScalaType, name: String): Member =
-    t.members.find(_.name == name).getOrElse(fail(s"member $name missing in ${t.ref.fullName}: ${t.members.map(_.name)}"))
+    t.members
+      .find(_.name == name)
+      .getOrElse(fail(s"member $name missing in ${t.ref.fullName}: ${t.members.map(_.name)}"))
 
   private val shapes = imported.byFullName(TypeName("arch4s.importer.fixtures.members.MemberShapes")).get
   private val exts = imported.byFullName(TypeName("arch4s.importer.fixtures.members.Exts")).get
@@ -48,7 +50,9 @@ class MemberShapesTest extends munit.FunSuite:
   test("inline defs carry the Inline flag and their body dependencies are attributed to them") {
     val inlined = memberOf(shapes, "inlined")
     assert(inlined.flags(MemberFlag.Inline), inlined.flags.toString)
-    val depCalls = shapes.dependencies.filter(d => d.target.fullName == "arch4s.importer.fixtures.members.Dep" && d.kind == DepKind.Call)
+    val depCalls = shapes.dependencies.filter(d =>
+      d.target.fullName == "arch4s.importer.fixtures.members.Dep" && d.kind == DepKind.Call
+    )
     assert(depCalls.exists(_.originMember.contains("inlined")), depCalls.map(_.originMember).toString)
     assert(depCalls.exists(_.originMember.contains("plain")), depCalls.map(_.originMember).toString)
   }
@@ -78,7 +82,8 @@ class MemberShapesTest extends munit.FunSuite:
     val shouting = memberOf(exts, "shouting")
     assertEquals(shouting.parameterTypes, List("scala.Predef.String", "arch4s.importer.fixtures.members.Dummy"))
     assert(
-      exts.dependencies.filter(_.target.fullName == "arch4s.importer.fixtures.members.Dummy")
+      exts.dependencies
+        .filter(_.target.fullName == "arch4s.importer.fixtures.members.Dummy")
         .forall(_.originMember.contains("shouting"))
     )
     val inlinedExt = memberOf(exts, "inlinedExt")
