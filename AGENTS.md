@@ -19,7 +19,10 @@ lang/       arch4s-lang       ArchRule, EvaluationResult, Violation + the rule D
                               live in lang and expand on JVM/JS/Native - one `import arch4s.lang.*` is enough)
 importer/   arch4s-importer   TastyImporter: .tasty files (dirs/jars) -> core model, via scala3-tasty-inspector
 library/    arch4s-library    ready-made rules: Slices.noPackageCycles, Architectures.layeredArchitecture
-example/    arch4s-example    demo app + munit ArchitectureTest running rules against its own .tasty
+example/    arch4s-example    demo app (web/service/infra/domain/legacy packages: @publicApi/@internal,
+                              private[db] type, traits, opaque Ids.UserId, extension methods, a deliberate
+                              legacy violator) + munit ArchitectureTest running rules against its own .tasty -
+                              every rule has a passing AND a failing assertion so tests cannot be no-ops
 ```
 
 ## Code guidelines

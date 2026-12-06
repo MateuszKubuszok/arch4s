@@ -6,7 +6,7 @@ final case class SourcePos(file: String, line: Int):
 end SourcePos
 
 enum TypeFlag:
-  case Trait, Abstract, Final, Case, Sealed, Enum, Object, Given
+  case Trait, Abstract, Final, Case, Sealed, Enum, Object, Given, Private, Protected
 
 enum MemberKind:
   case Constructor, Method, Extension, Val, Var, TypeMember

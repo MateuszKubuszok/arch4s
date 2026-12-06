@@ -44,7 +44,7 @@ private object TypeBuilder:
     ScalaType(
       ref = ref,
       packageName = packageOf(sym),
-      flags = classFlags(sym.flags),
+      flags = classFlags(sym),
       annotations = sym.annotations.flatMap(a => classRefOfType(a.tpe)).distinct,
       parents = cd.parents.flatMap(parentClassRef).distinct,
       members = collectMembers(sym, ref),
@@ -97,9 +97,10 @@ private object TypeBuilder:
           val ts = t.typeSymbol
           if ts.exists && ts.isClassDef then Some(TypeRef(Names.normalizeModuleClass(ts.fullName))) else None
 
-  private def classFlags(using q: Quotes)(f: q.reflect.Flags): Set[TypeFlag] =
+  private def classFlags(using q: Quotes)(sym: q.reflect.Symbol): Set[TypeFlag] =
     import q.reflect.*
     import arch4s.core.TypeRef // shadow reflect.TypeRef: the model reference type
+    val f = sym.flags
     val b = Set.newBuilder[TypeFlag]
     if f.is(Flags.Trait) then b += TypeFlag.Trait
     if f.is(Flags.Abstract) then b += TypeFlag.Abstract
@@ -109,6 +110,9 @@ private object TypeBuilder:
     if f.is(Flags.Enum) then b += TypeFlag.Enum
     if f.is(Flags.Module) then b += TypeFlag.Object
     if f.is(Flags.Given) then b += TypeFlag.Given
+    // qualified private/protected (`private[db]`) is recorded via privateWithin, not the Private flag
+    if f.is(Flags.Private) || sym.privateWithin.nonEmpty then b += TypeFlag.Private
+    if f.is(Flags.Protected) then b += TypeFlag.Protected
     b.result()
 
   private def memberFlags(using q: Quotes)(f: q.reflect.Flags): Set[MemberFlag] =

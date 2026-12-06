@@ -21,6 +21,8 @@ final case class ScalaType(
   def isSealed: Boolean = flags(TypeFlag.Sealed)
   def isEnum: Boolean = flags(TypeFlag.Enum)
   def isObject: Boolean = flags(TypeFlag.Object)
+  def isPrivate: Boolean = flags(TypeFlag.Private)
+  def isProtected: Boolean = flags(TypeFlag.Protected)
 
   def methods: List[Member] = members.filter(m => m.kind == MemberKind.Method || m.kind == MemberKind.Extension)
   def fields: List[Member] = members.filter(m => m.kind == MemberKind.Val || m.kind == MemberKind.Var)
