@@ -1,33 +1,33 @@
 package arch4s.library
 
-import arch4s.core.{Package, PackagePattern, ScalaClasses, TypeName}
+import arch4s.core.{Package, PackagePattern, ScalaTypes, TypeName}
 import arch4s.lang.{ArchRule, EvaluationResult, Violation}
 
 /** `@publicApi` / `@internal` checks (the equivalent of ArchUnit's Public API rules). The annotations live in
-  * `arch4s.core` (`publicApi`, `internal`) and are captured by the importer on classes and members.
+  * `arch4s.core` (`publicApi`, `internal`) and are captured by the importer on types and members.
   */
 object PublicApi:
 
   val PublicApiAnnotation: TypeName = TypeName("arch4s.core.publicApi")
   val InternalAnnotation: TypeName = TypeName("arch4s.core.internal")
 
-  private def classIs(c: arch4s.core.ScalaClass, a: TypeName): Boolean =
+  private def classIs(c: arch4s.core.ScalaType, a: TypeName): Boolean =
     c.annotations.exists(r => a.matchesFullName(r.fullName))
 
   private def memberIs(m: arch4s.core.Member, a: TypeName): Boolean =
     m.annotations.exists(r => a.matchesFullName(r.fullName))
 
-  /** Classes or members annotated `@publicApi` must not depend on `@internal` classes (the public API must not leak
+  /** Classes or members annotated `@publicApi` must not depend on `@internal` types (the public API must not leak
     * internal types).
     */
   def noPublicApiDependsOnInternal: ArchRule =
-    val description = "@publicApi classes/members must not depend on @internal classes"
+    val description = "@publicApi types/members must not depend on @internal types"
     ArchRule(
       description,
       model =>
         val internalTargets =
-          model.classes.filter(classIs(_, InternalAnnotation)).map(_.ref.fullName).toSet
-        val violations = model.classes.flatMap { c =>
+          model.types.filter(classIs(_, InternalAnnotation)).map(_.ref.fullName).toSet
+        val violations = model.types.flatMap { c =>
           val publicClass = classIs(c, PublicApiAnnotation)
           val publicMembers = c.members.filter(memberIs(_, PublicApiAnnotation)).map(_.name).toSet
           c.dependencies.filter(d => internalTargets.contains(d.target.fullName)).flatMap { d =>
@@ -43,17 +43,17 @@ object PublicApi:
             else None
           }
         }
-        EvaluationResult(description, violations, model.classes.size)
+        EvaluationResult(description, violations, model.types.size)
     )
 
-  /** `@internal` classes may only be accessed from classes in `allowed` packages. */
+  /** `@internal` types may only be accessed from types in `allowed` packages. */
   def internalOnlyAccessedBy(allowed: Package*): ArchRule =
     val allowedDesc = if allowed.isEmpty then "no packages" else allowed.map(_.value).mkString(", ")
-    val description = s"@internal classes should only be accessed from $allowedDesc"
+    val description = s"@internal types should only be accessed from $allowedDesc"
     ArchRule(
       description,
       model =>
-        val violations = model.classes
+        val violations = model.types
           .filter(classIs(_, InternalAnnotation))
           .flatMap { c =>
             model
@@ -62,11 +62,11 @@ object PublicApi:
               .map { dependent =>
                 val dep = dependent.dependencies.find(_.target == c.ref)
                 Violation(
-                  s"${dependent.name} ${dep.map(_.kind.describe).getOrElse("accesses")} ${c.name}, but @internal classes should only be accessed from $allowedDesc",
+                  s"${dependent.name} ${dep.map(_.kind.describe).getOrElse("accesses")} ${c.name}, but @internal types should only be accessed from $allowedDesc",
                   dep.flatMap(_.pos)
                 )
               }
           }
-        EvaluationResult(description, violations, model.classes.size)
+        EvaluationResult(description, violations, model.types.size)
     )
 end PublicApi

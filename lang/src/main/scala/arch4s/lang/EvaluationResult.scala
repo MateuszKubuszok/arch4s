@@ -10,11 +10,11 @@ final case class Violation(description: String, pos: Option[SourcePos] = None, p
   def key: String = description
 end Violation
 
-/** The outcome of evaluating an [[ArchRule]] against imported classes.
+/** The outcome of evaluating an [[ArchRule]] against imported types.
   *
   * @param considered
-  *   how many classes the rule actually applied to (0 means the rule matched nothing, which fails `check` unless the
-  *   rule allows empty should)
+  *   how many types the rule actually applied to (0 means the rule matched nothing, which fails `check` unless the rule
+  *   allows empty should)
   */
 final case class EvaluationResult(ruleDescription: String, violations: List[Violation] = Nil, considered: Int = 0):
   def hasViolation: Boolean = violations.nonEmpty

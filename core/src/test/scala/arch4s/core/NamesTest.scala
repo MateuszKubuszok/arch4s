@@ -52,7 +52,7 @@ class NamesTest extends munit.FunSuite:
     assert(PackagePattern.matches(p, "com.example.app.web"))
   }
 
-  test("TypeName.fromClassTag: primitives, arrays, nested classes, objects") {
+  test("TypeName.fromClassTag: primitives, arrays, nested types, objects") {
     assertEquals(TypeName.fromClassTag[Int].value, "scala.Int")
     assertEquals(TypeName.fromClassTag[Boolean].value, "scala.Boolean")
     assertEquals(TypeName.fromClassTag[Unit].value, "scala.Unit")

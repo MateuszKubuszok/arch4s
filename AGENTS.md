@@ -11,11 +11,11 @@ on the JVM in tests).
 Multi-module sbt build (mirrors TNG/ArchUnit's separation):
 
 ```
-core/       arch4s-core       backend-agnostic model: ScalaClasses, ScalaClass, Member, Dependency, PackagePattern,
+core/       arch4s-core       backend-agnostic model: ScalaTypes, ScalaType, Member, Dependency, PackagePattern,
                               opaque name types (Package, TypeName, MethodName) + NameError/ValidationErrors + NameValidation
 lang/       arch4s-lang       ArchRule, EvaluationResult, Violation + the rule DSL in `object dsl`, incl. the
-                              compile-time validated interpolators pkg"..."/theClass"..."/typeName"..."/method"..."
-                              and the theClass[T] macro (Hearth-based; Hearth is cross-published, so the macros
+                              compile-time validated interpolators pkg"..."/theType"..."/typeName"..."/method"..."
+                              and the theType[T] macro (Hearth-based; Hearth is cross-published, so the macros
                               live in lang and expand on JVM/JS/Native - one `import arch4s.lang.*` is enough)
 importer/   arch4s-importer   TastyImporter: .tasty files (dirs/jars) -> core model, via scala3-tasty-inspector
 library/    arch4s-library    ready-made rules: Slices.noPackageCycles, Architectures.layeredArchitecture
@@ -26,19 +26,19 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
 
 - Scala 3.9.0 only, idiomatic Scala 3. Scala already has functions, so do not port
   ArchUnit's Java wrapper types (`ChainableFunction`, `DescribedPredicate`, ...):
-  `ArchRule` is a case class holding a plain `ScalaClasses => EvaluationResult`
+  `ArchRule` is a case class holding a plain `ScalaTypes => EvaluationResult`
   function (composable with `andThen`/`compose`) plus extension methods
-  (`rule(classes)`, `check`, `and`, `or`, `as`); `ClassSelector` holds a plain
-  `ScalaClass => Boolean` and combines with `Function1.and`/`or`.
+  (`rule(types)`, `check`, `and`, `or`, `as`); `TypeSelector` holds a plain
+  `ScalaType => Boolean` and combines with `Function1.and`/`or`.
 - Rule DSL uses context functions and braceless syntax (no `_.` lambdas):
 
   ```scala
-  import arch4s.lang.*     // the whole DSL incl. pkg"..."/theClass"..."/typeName"..."/method"..."
+  import arch4s.lang.*     // the whole DSL incl. pkg"..."/theType"..."/typeName"..."/method"..."
 
-  val rule = classes.should:
+  val rule = types.should:
     in(pkg"com.myapp..web"):
-      not(access(classes in pkg"com.myapp..infra"))
-      access(classes in pkg"com.myapp..service")
+      not(access(types in pkg"com.myapp..infra"))
+      access(types in pkg"com.myapp..service")
 
   rule.check(importedClasses)
   ```
@@ -46,25 +46,25 @@ example/    arch4s-example    demo app + munit ArchitectureTest running rules ag
   The DSL verbs (`in`, `access`, `not`) are top-level defs with a
   `using RuleScope` parameter filled by the `should` block's context function -
   that is what makes them callable bare inside the block. Braces form works too.
-  `pkg"..."`/`theClass"..."`/`typeName"..."`/`method"..."` are macro interpolators in
+  `pkg"..."`/`theType"..."`/`typeName"..."`/`method"..."` are macro interpolators in
   arch4s.lang (object dsl) that validate the literal at compile time;
   `Package("...")`/`TypeName("...")`
   construct the same validated values at runtime (failures are a non-empty
   sorted set of the NameError enum). `..` in a
   package pattern is the ArchUnit wildcard (any number of segments).
-  `in` is overloaded on the opaque types `Package`/`TypeName`/`ClassesRoot`
-  (`classes in theClass[Foo]`); overloads share erasure, so they carry
-  `@targetName`. Single classes use one name, `theClass`, in two spellings:
-  `theClass[com.myapp.Foo]` (macro computing the model name at compile time;
+  `in` is overloaded on the opaque types `Package`/`TypeName`/`TypesRoot`
+  (`types in theType[Foo]`); overloads share erasure, so they carry
+  `@targetName`. Single types use one name, `theType`, in two spellings:
+  `theType[com.myapp.Foo]` (macro computing the model name at compile time;
   a bare abstract type param falls back to a runtime `hearth.typename.TypeName[T]`,
-  which prints opaque types correctly - ClassTag would erase them) and `theClass"com.myapp.Foo"`
-  (compile-time validated literal). Both return a `ClassRoot`
-  usable as rule root (`theClass[Foo].should:`), selector (`access(theClass[Foo])`,
-  `classes in theClass[Foo]`, `in(theClass"..."):` segment) and - via
-  `scala.Dynamic` - member selector (`theClass[Foo].bar` is a validated
+  which prints opaque types correctly - ClassTag would erase them) and `theType"com.myapp.Foo"`
+  (compile-time validated literal). Both return a `TypeRoot`
+  usable as rule root (`theType[Foo].should:`), selector (`access(theType[Foo])`,
+  `types in theType[Foo]`, `in(theType"..."):` segment) and - via
+  `scala.Dynamic` - member selector (`theType[Foo].bar` is a validated
   `MethodName`, for use in `method(...)` origin restrictions). Not Java's
   `Foo.class`. Primitives and arrays map to `scala.Int`/`scala.Array`;
-  opaque types keep their own name in the theClass[T] macro (ClassTag would
+  opaque types keep their own name in the theType[T] macro (ClassTag would
   erase them) and are recorded as their own deps by the importer.
   `check` throws; `checkEither` returns Either[NonEmptyViolations, Unit].
   Rules can be named (`rule.named("...")`) and aggregated into an

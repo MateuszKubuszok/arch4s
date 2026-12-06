@@ -4,9 +4,9 @@ import arch4s.core.*
 
 class TastyImporterTest extends munit.FunSuite:
   // build.sbt passes -Darch4s.testClasses=<Test/classDirectory> and forks the test JVM
-  val imported: ScalaClasses = TastyImporter.importSystemProperty("arch4s.testClasses")
+  val imported: ScalaTypes = TastyImporter.importSystemProperty("arch4s.testClasses")
 
-  test("imports fixture classes from tasty files") {
+  test("imports fixture types from tasty files") {
     assert(
       imported.byFullName(TypeName("arch4s.importer.fixtures.alpha.AlphaService")).isDefined,
       "AlphaService missing"
@@ -27,11 +27,11 @@ class TastyImporterTest extends munit.FunSuite:
     assert(helper.isObject, "BetaHelper should be an object")
     val gamma = imported.byFullName(TypeName("arch4s.importer.fixtures.gamma.GammaImpl")).get
     assert(
-      gamma.parents.contains(ClassRef("arch4s.importer.fixtures.gamma.GammaTrait")),
+      gamma.parents.contains(TypeRef("arch4s.importer.fixtures.gamma.GammaTrait")),
       s"GammaImpl parents: ${gamma.parents}"
     )
     assert(
-      gamma.annotations.contains(ClassRef("arch4s.importer.fixtures.gamma.marker")),
+      gamma.annotations.contains(TypeRef("arch4s.importer.fixtures.gamma.marker")),
       s"GammaImpl annotations: ${gamma.annotations}"
     )
   }
@@ -79,7 +79,7 @@ class TastyImporterTest extends munit.FunSuite:
     val parse = gamma.methods.find(_.name == "parse")
     assert(parse.isDefined, s"methods: ${gamma.methods.map(_.name)}")
     assert(
-      parse.get.throwsClause.contains(ClassRef("java.lang.IllegalArgumentException")),
+      parse.get.throwsClause.contains(TypeRef("java.lang.IllegalArgumentException")),
       s"throwsClause: ${parse.get.throwsClause}"
     )
     assert(
@@ -103,15 +103,15 @@ class TastyImporterTest extends munit.FunSuite:
     )
   }
 
-  test("@publicApi/@internal annotations are captured on classes") {
+  test("@publicApi/@internal annotations are captured on types") {
     val api = imported.byFullName(TypeName("arch4s.importer.fixtures.pub.ApiService")).get
-    assert(api.annotations.contains(ClassRef("arch4s.core.publicApi")), s"annotations: ${api.annotations}")
+    assert(api.annotations.contains(TypeRef("arch4s.core.publicApi")), s"annotations: ${api.annotations}")
     assert(
       api.dependencies.exists(d => d.kind == DepKind.Annotation && d.target.fullName == "arch4s.core.publicApi"),
       s"deps: ${api.dependencies}"
     )
     val secret = imported.byFullName(TypeName("arch4s.importer.fixtures.pub.SecretHelper")).get
-    assert(secret.annotations.contains(ClassRef("arch4s.core.internal")), s"annotations: ${secret.annotations}")
+    assert(secret.annotations.contains(TypeRef("arch4s.core.internal")), s"annotations: ${secret.annotations}")
   }
 
   test("generic type references are captured") {

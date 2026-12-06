@@ -9,8 +9,9 @@ import scala.quoted.Quotes
   * when there is one.
   */
 private object BodyWalker:
-  def walk(using q: Quotes)(cd: q.reflect.ClassDef, origin: ClassRef, deps: mutable.ListBuffer[Dependency]): Unit =
+  def walk(using q: Quotes)(cd: q.reflect.ClassDef, origin: TypeRef, deps: mutable.ListBuffer[Dependency]): Unit =
     import q.reflect.*
+    import arch4s.core.TypeRef // shadow reflect.TypeRef: the model reference type
 
     val traverser = new TreeTraverser:
       private var currentMember: Option[String] = None
@@ -56,13 +57,13 @@ private object BodyWalker:
               if s.isClassConstructor then DepKind.Instantiation
               else if s.flags.is(Flags.Method) then DepKind.Call
               else DepKind.FieldAccess
-            add(ClassRef(Names.normalizeModuleClass(o.fullName)), kind, posOf(tree))
+            add(TypeRef(Names.normalizeModuleClass(o.fullName)), kind, posOf(tree))
 
       private def collectType(tp: TypeRepr, kind: DepKind, pos: Option[SourcePos]): Unit =
         // opaque types first: dealias ignores the opaque scope and would erase the alias
         val ts0 = tp.typeSymbol
         if ts0.exists && ts0.flags.is(Flags.Opaque) then
-          add(ClassRef(Names.normalizeOpaqueName(ts0.fullName)), kind, pos)
+          add(TypeRef(Names.normalizeOpaqueName(ts0.fullName)), kind, pos)
         val t = tp.dealias
         classRefOfType(t).foreach(tt => add(tt, kind, pos))
         t match
@@ -88,10 +89,10 @@ private object BodyWalker:
             if ts.exists then
               val o = ts.maybeOwner
               if o.exists && o.isClassDef then
-                add(ClassRef(Names.normalizeModuleClass(o.fullName)), DepKind.TypeReference, pos)
+                add(TypeRef(Names.normalizeModuleClass(o.fullName)), DepKind.TypeReference, pos)
           case _ =>
 
-      private def add(target: ClassRef, kind: DepKind, pos: Option[SourcePos]): Unit =
+      private def add(target: TypeRef, kind: DepKind, pos: Option[SourcePos]): Unit =
         if target != origin then deps += Dependency(origin, currentMember, target, kind, pos)
 
       private def posOf(tree: Tree): Option[SourcePos] =
@@ -100,16 +101,15 @@ private object BodyWalker:
           SourcePos(p.sourceFile.path, p.startLine + 1)
         }.toOption
 
-      private def classRefOfType(tp: TypeRepr): Option[ClassRef] =
+      private def classRefOfType(tp: TypeRepr): Option[TypeRef] =
         val ts0 = tp.typeSymbol
-        if ts0.exists && ts0.flags.is(Flags.Opaque) then
-          return Some(ClassRef(Names.normalizeModuleClass(ts0.fullName).replace("$", ".")))
+        if ts0.exists && ts0.flags.is(Flags.Opaque) then return Some(TypeRef(Names.normalize(ts0.fullName)))
         val t = tp.dealias
         t.classSymbol.filter(_.exists) match
-          case Some(s) => Some(ClassRef(Names.normalizeModuleClass(s.fullName)))
+          case Some(s) => Some(TypeRef(Names.normalizeModuleClass(s.fullName)))
           case None    =>
             val ts = t.typeSymbol
-            if ts.exists && ts.isClassDef then Some(ClassRef(Names.normalizeModuleClass(ts.fullName))) else None
+            if ts.exists && ts.isClassDef then Some(TypeRef(Names.normalizeModuleClass(ts.fullName))) else None
 
     traverser.traverseTree(cd)(cd.symbol)
 end BodyWalker

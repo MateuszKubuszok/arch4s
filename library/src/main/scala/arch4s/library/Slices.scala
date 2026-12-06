@@ -1,6 +1,6 @@
 package arch4s.library
 
-import arch4s.core.{Package, PackagePattern, ScalaClasses}
+import arch4s.core.{Package, PackagePattern, ScalaTypes}
 import arch4s.lang.{ArchRule, EvaluationResult, Violation}
 
 /** Slice-based rules, the equivalent of ArchUnit's `SlicesRuleDefinition`. */
@@ -15,7 +15,7 @@ object Slices:
       description,
       model =>
         val pkgs = model.packages.filter(p => PackagePattern.matches(pattern, p))
-        val edges = model.classes
+        val edges = model.types
           .filter(c => pkgs.contains(c.packageName))
           .flatMap(c => c.dependencies.map(d => (c.packageName, d.target.packageName)))
           .filter { case (a, b) => a != b && pkgs.contains(b) }
@@ -26,25 +26,25 @@ object Slices:
         EvaluationResult(
           description,
           cycles.map(c => Violation(s"package dependency cycle: ${c.mkString(" -> ")}")),
-          model.classes.size
+          model.types.size
         )
     )
 
-  /** No cyclic dependencies between classes (optionally restricted to classes in packages matching `packagePattern`).
+  /** No cyclic dependencies between types (optionally restricted to types in packages matching `packagePattern`).
     * Violations report one concrete cycle per cyclic group.
     */
-  def noClassCycles(packagePattern: Option[Package] = None): ArchRule =
+  def noTypeCycles(packagePattern: Option[Package] = None): ArchRule =
     val description = packagePattern match
-      case Some(p) => s"classes in packages matching '${p.value}' should not form dependency cycles"
-      case None    => "classes should not form dependency cycles"
+      case Some(p) => s"types in packages matching '${p.value}' should not form dependency cycles"
+      case None    => "types should not form dependency cycles"
     ArchRule(
       description,
       model =>
-        val classes = packagePattern match
-          case Some(p) => model.classes.filter(c => PackagePattern.matches(p, c.packageName))
-          case None    => model.classes
-        val names = classes.map(_.ref.fullName).toSet
-        val edges = classes
+        val types = packagePattern match
+          case Some(p) => model.types.filter(c => PackagePattern.matches(p, c.packageName))
+          case None    => model.types
+        val names = types.map(_.ref.fullName).toSet
+        val edges = types
           .flatMap(c => c.dependencies.map(d => (c.ref.fullName, d.target.fullName)))
           .filter { case (a, b) => a != b && names.contains(b) }
           .distinct
@@ -54,7 +54,7 @@ object Slices:
         EvaluationResult(
           description,
           cycles.map(c => Violation(s"class dependency cycle: ${c.mkString(" -> ")}")),
-          classes.size
+          types.size
         )
     )
 end Slices

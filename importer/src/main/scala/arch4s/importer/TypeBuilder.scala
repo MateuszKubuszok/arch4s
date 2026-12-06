@@ -6,19 +6,27 @@ import scala.collection.mutable
 import scala.quoted.Quotes
 
 private[importer] object Names:
-  /** Module classes are stored as `Foo$` in tasty; expose them as `Foo`. */
-  def normalizeModuleClass(fullName: String): String =
-    if fullName.endsWith("$") then fullName.dropRight(1) else fullName
+  /** Tasty binary-ish names to model names: module class `Foo$` -> `Foo`, nested `Outer$Inner` -> `Outer.Inner`, opaque
+    * owned by a module `Ids$.UserId` -> `Ids.UserId`. (Replacing `$` before collapsing `$.` would produce a double dot -
+    * hence the order.)
+    */
+  def normalize(fullName: String): String =
+    val noModule = if fullName.endsWith("$") then fullName.dropRight(1) else fullName
+    var out = noModule.replace("$.", ".").replace('$', '.')
+    while out.contains("..") do out = out.replace("..", ".")
+    out
+
+  def normalizeModuleClass(fullName: String): String = normalize(fullName)
 
   /** Opaque type symbols owned by a module have names like `Ids$.UserId`; tasty-style is `Ids.UserId`. */
-  def normalizeOpaqueName(fullName: String): String =
-    normalizeModuleClass(fullName.replace("$.", "."))
+  def normalizeOpaqueName(fullName: String): String = normalize(fullName)
 
-private object ClassBuilder:
-  def build(using q: Quotes)(cd: q.reflect.ClassDef): ScalaClass =
+private object TypeBuilder:
+  def build(using q: Quotes)(cd: q.reflect.ClassDef): ScalaType =
     import q.reflect.*
+    import arch4s.core.TypeRef // shadow reflect.TypeRef: the model reference type
     val sym = cd.symbol
-    val ref = ClassRef(Names.normalizeModuleClass(sym.fullName))
+    val ref = TypeRef(Names.normalizeModuleClass(sym.fullName))
     val deps = mutable.ListBuffer[Dependency]()
 
     // inheritance edges from the parents clause
@@ -33,7 +41,7 @@ private object ClassBuilder:
     // walk the body to find member-level dependencies
     BodyWalker.walk(cd, ref, deps)
 
-    ScalaClass(
+    ScalaType(
       ref = ref,
       packageName = packageOf(sym),
       flags = classFlags(sym.flags),
@@ -46,23 +54,27 @@ private object ClassBuilder:
 
   private def packageOf(using q: Quotes)(sym: q.reflect.Symbol): String =
     import q.reflect.*
+    import arch4s.core.TypeRef // shadow reflect.TypeRef: the model reference type
     var o = sym.maybeOwner
     while o.exists && !o.flags.is(Flags.Package) do o = o.maybeOwner
     if o.exists then o.fullName else ""
 
   private def symbolPos(using q: Quotes)(sym: q.reflect.Symbol): Option[SourcePos] =
     import q.reflect.*
+    import arch4s.core.TypeRef // shadow reflect.TypeRef: the model reference type
     sym.pos.flatMap(p => scala.util.Try(SourcePos(p.sourceFile.path, p.startLine + 1)).toOption)
 
   private def treePos(using q: Quotes)(tree: q.reflect.Tree): Option[SourcePos] =
     import q.reflect.*
+    import arch4s.core.TypeRef // shadow reflect.TypeRef: the model reference type
     scala.util.Try {
       val p = tree.pos
       SourcePos(p.sourceFile.path, p.startLine + 1)
     }.toOption
 
-  private def parentClassRef(using q: Quotes)(tree: q.reflect.Tree): Option[ClassRef] =
+  private def parentClassRef(using q: Quotes)(tree: q.reflect.Tree): Option[TypeRef] =
     import q.reflect.*
+    import arch4s.core.TypeRef // shadow reflect.TypeRef: the model reference type
     tree match
       case tt: TypeTree        => classRefOfType(tt.tpe)
       case Apply(fun, _)       => parentClassRef(fun)
@@ -70,35 +82,38 @@ private object ClassBuilder:
       case sel: Select         => classRefOfType(sel.tpe)
       case _                   => None
 
-  private def classRefOfType(using q: Quotes)(tp: q.reflect.TypeRepr): Option[ClassRef] =
+  private def classRefOfType(using q: Quotes)(tp: q.reflect.TypeRepr): Option[TypeRef] =
     import q.reflect.*
+    import arch4s.core.TypeRef // shadow reflect.TypeRef: the model reference type
     // opaque types must be checked BEFORE dealias: dealias ignores the opaque scope and would
     // erase the alias to its underlying type
     val ts0 = tp.typeSymbol
-    if ts0.exists && ts0.flags.is(Flags.Opaque) then Some(ClassRef(Names.normalizeOpaqueName(ts0.fullName)))
+    if ts0.exists && ts0.flags.is(Flags.Opaque) then Some(TypeRef(Names.normalizeOpaqueName(ts0.fullName)))
     else
       val t = tp.dealias
       t.classSymbol.filter(_.exists) match
-        case Some(s) => Some(ClassRef(Names.normalizeModuleClass(s.fullName)))
+        case Some(s) => Some(TypeRef(Names.normalizeModuleClass(s.fullName)))
         case None    =>
           val ts = t.typeSymbol
-          if ts.exists && ts.isClassDef then Some(ClassRef(Names.normalizeModuleClass(ts.fullName))) else None
+          if ts.exists && ts.isClassDef then Some(TypeRef(Names.normalizeModuleClass(ts.fullName))) else None
 
-  private def classFlags(using q: Quotes)(f: q.reflect.Flags): Set[ClassFlag] =
+  private def classFlags(using q: Quotes)(f: q.reflect.Flags): Set[TypeFlag] =
     import q.reflect.*
-    val b = Set.newBuilder[ClassFlag]
-    if f.is(Flags.Trait) then b += ClassFlag.Trait
-    if f.is(Flags.Abstract) then b += ClassFlag.Abstract
-    if f.is(Flags.Final) then b += ClassFlag.Final
-    if f.is(Flags.Case) then b += ClassFlag.Case
-    if f.is(Flags.Sealed) then b += ClassFlag.Sealed
-    if f.is(Flags.Enum) then b += ClassFlag.Enum
-    if f.is(Flags.Module) then b += ClassFlag.Object
-    if f.is(Flags.Given) then b += ClassFlag.Given
+    import arch4s.core.TypeRef // shadow reflect.TypeRef: the model reference type
+    val b = Set.newBuilder[TypeFlag]
+    if f.is(Flags.Trait) then b += TypeFlag.Trait
+    if f.is(Flags.Abstract) then b += TypeFlag.Abstract
+    if f.is(Flags.Final) then b += TypeFlag.Final
+    if f.is(Flags.Case) then b += TypeFlag.Case
+    if f.is(Flags.Sealed) then b += TypeFlag.Sealed
+    if f.is(Flags.Enum) then b += TypeFlag.Enum
+    if f.is(Flags.Module) then b += TypeFlag.Object
+    if f.is(Flags.Given) then b += TypeFlag.Given
     b.result()
 
   private def memberFlags(using q: Quotes)(f: q.reflect.Flags): Set[MemberFlag] =
     import q.reflect.*
+    import arch4s.core.TypeRef // shadow reflect.TypeRef: the model reference type
     val b = Set.newBuilder[MemberFlag]
     if f.is(Flags.Final) then b += MemberFlag.Final
     if f.is(Flags.Private) then b += MemberFlag.Private
@@ -111,8 +126,9 @@ private object ClassBuilder:
     if f.is(Flags.ExtensionMethod) then b += MemberFlag.Extension
     b.result()
 
-  private def collectMembers(using q: Quotes)(sym: q.reflect.Symbol, ref: ClassRef): List[Member] =
+  private def collectMembers(using q: Quotes)(sym: q.reflect.Symbol, ref: TypeRef): List[Member] =
     import q.reflect.*
+    import arch4s.core.TypeRef // shadow reflect.TypeRef: the model reference type
     val all = sym.primaryConstructor :: (sym.declaredMethods ++ sym.declaredFields)
     all.filter(s => s.exists && !s.flags.is(Flags.Synthetic)).map { s =>
       val (kind, signature, returnType, parameterTypes) = s.tree match
@@ -152,14 +168,16 @@ private object ClassBuilder:
   /** The `@throws` annotation lives at `scala.throws` in Scala 3 (older alias: `scala.annotation.throws`). */
   private def isThrowsAnnotation(using q: Quotes)(tycon: q.reflect.TypeRepr): Boolean =
     import q.reflect.*
+    import arch4s.core.TypeRef // shadow reflect.TypeRef: the model reference type
     val name = tycon.dealias.typeSymbol.fullName
     name == "scala.throws" || name == "scala.annotation.throws"
 
   /** Extracts exception types from `@throws[Exc]` annotations (applied type `throws[Exc]`). */
-  private def throwsOf(using q: Quotes)(tp: q.reflect.TypeRepr): List[ClassRef] =
+  private def throwsOf(using q: Quotes)(tp: q.reflect.TypeRepr): List[TypeRef] =
     import q.reflect.*
+    import arch4s.core.TypeRef // shadow reflect.TypeRef: the model reference type
     tp.dealias match
       case AppliedType(tycon, args) if isThrowsAnnotation(tycon) =>
         args.flatMap(classRefOfType)
       case _ => Nil
-end ClassBuilder
+end TypeBuilder

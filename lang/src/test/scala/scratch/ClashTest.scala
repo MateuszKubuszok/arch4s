@@ -2,21 +2,21 @@ package scratch
 
 import arch4s.lang.*
 
-/** Regression test: with a single `import arch4s.lang.*`, the ClassTag form `theClass[Foo]` and the literal
-  * `theClass"..."` must coexist as overloads (same for `method(...)` vs `method"..."`).
+/** Regression test: with a single `import arch4s.lang.*`, the ClassTag form `theType[Foo]` and the literal
+  * `theType"..."` must coexist as overloads (same for `method(...)` vs `method"..."`).
   */
 class ClashTest extends munit.FunSuite:
-  test("theClass[T], theClass\"...\", classes in theClass[...] and theClass[...].member all coexist") {
-    val a = theClass[String]
-    val b = theClass"com.example.Foo"
-    val c: ClassSelector = classes in theClass[String]
-    val d: ClassSelector = classes in theClass"com.example.Foo"
-    val e: arch4s.core.MethodName = theClass"com.example.Foo".bar
-    val f: arch4s.core.MethodName = theClass[String].someMember
+  test("theType[T], theType\"...\", types in theType[...] and theType[...].member all coexist") {
+    val a = theType[String]
+    val b = theType"com.example.Foo"
+    val c: TypeSelector = types in theType[String]
+    val d: TypeSelector = types in theType"com.example.Foo"
+    val e: arch4s.core.MethodName = theType"com.example.Foo".bar
+    val f: arch4s.core.MethodName = theType[String].someMember
     val g = pkg"com.example..web"
     val h = method"com.example.Foo.bar"
-    assertEquals(a.className.value, "java.lang.String")
-    assertEquals(b.className.value, "com.example.Foo")
+    assertEquals(a.typeName.value, "java.lang.String")
+    assertEquals(b.typeName.value, "com.example.Foo")
     assertEquals(e.value, "com.example.Foo.bar")
     assertEquals(f.value, "java.lang.String.someMember")
     assertEquals(g.value, "com.example..web")

@@ -1,6 +1,6 @@
 package arch4s.lang
 
-import arch4s.core.ScalaClasses
+import arch4s.core.ScalaTypes
 
 /** One failed rule inside an [[ArchRuleSet]] evaluation. */
 final case class RuleFailure(rule: ArchRule, result: EvaluationResult):
@@ -13,7 +13,7 @@ final case class RuleFailures(failures: List[RuleFailure]):
   def ruleNames: List[String] = failures.map(_.ruleName)
 
 /** A named aggregation of rules, verified in a single pass over one imported model: every rule is evaluated against the
-  * same [[ScalaClasses]] and the report says *which* rules were violated.
+  * same [[ScalaTypes]] and the report says *which* rules were violated.
   *
   * {{{
   * val suite = ArchRuleSet("app rules", noInfraFromWeb.named("no infra from web"), noCycles.named("acyclic"))
@@ -24,24 +24,24 @@ final case class RuleFailures(failures: List[RuleFailure]):
 final case class ArchRuleSet(name: String, rules: List[ArchRule]):
 
   /** Evaluates every rule against `model` (one pass - the model is shared, not re-imported). */
-  def evaluateAll(model: ScalaClasses): List[(ArchRule, EvaluationResult)] =
+  def evaluateAll(model: ScalaTypes): List[(ArchRule, EvaluationResult)] =
     rules.map(r => (r, r.evaluate(model)))
 
   /** The subset of rules that failed (violations, or empty-should when not allowed). */
-  def failures(model: ScalaClasses): List[RuleFailure] =
+  def failures(model: ScalaTypes): List[RuleFailure] =
     evaluateAll(model).flatMap { (rule, result) =>
       val failed = result.hasViolation || (result.considered == 0 && !rule.allowEmpty)
       if failed then Some(RuleFailure(rule, result)) else None
     }
 
   /** Non-throwing: `Left` lists exactly which rules failed and how, `Right(())` means all hold. */
-  def checkAllEither(model: ScalaClasses): Either[RuleFailures, Unit] =
+  def checkAllEither(model: ScalaTypes): Either[RuleFailures, Unit] =
     failures(model) match
       case Nil     => Right(())
       case failure => Left(RuleFailures(failure))
 
   /** Throws [[Arch4sAssertionError]] listing each violated rule (by name if set) with its violations. */
-  def checkAll(model: ScalaClasses): Unit =
+  def checkAll(model: ScalaTypes): Unit =
     checkAllEither(model) match
       case Right(()) => ()
       case Left(fs)  => throw Arch4sAssertionError(report(fs))
@@ -51,7 +51,7 @@ final case class ArchRuleSet(name: String, rules: List[ArchRule]):
     val sections = fs.failures.map { f =>
       val body =
         if f.result.hasViolation then f.result.report.linesIterator.drop(1).map("    " + _).mkString("\n")
-        else s"    (applied to no classes; use allowEmptyShould to permit this)"
+        else s"    (applied to no types; use allowEmptyShould to permit this)"
       s"  - [${f.ruleName}]\n$body"
     }
     (header +: sections).mkString("\n")

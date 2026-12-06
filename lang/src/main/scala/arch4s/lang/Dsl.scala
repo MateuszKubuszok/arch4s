@@ -1,6 +1,6 @@
 package arch4s.lang
 
-import arch4s.core.{MemberKind, MethodName, Package, ScalaClass, TypeName}
+import arch4s.core.{MemberKind, MethodName, Package, ScalaType, TypeName}
 
 import scala.annotation.targetName
 import scala.language.dynamics
@@ -11,92 +11,92 @@ object dsl:
     * {{{
     * import arch4s.lang.*
     *
-    * val rule = classes.should:
+    * val rule = types.should:
     *   in(pkg"com.myapp..web"):
-    *     not(access(classes in pkg"com.myapp..infra"))
-    *     access(classes in pkg"com.myapp..service")
+    *     not(access(types in pkg"com.myapp..infra"))
+    *     access(types in pkg"com.myapp..service")
     * }}}
     *
     * The body of `should` is a context function (`RuleScope ?=> Unit`), so no `_.` lambdas are needed: the DSL verbs
     * below are defs whose `using RuleScope` parameter is filled by that context function, which makes them callable
     * bare inside the block.
     *
-    * Names are opaque validated types (`Package`, `TypeName`): `pkg"..."`/`theClass"..."`/`typeName"..."`/
-    * `method"..."` literals are checked at compile time (macros in `DslMacros`, Hearth-based, work on JVM/JS/Native);
+    * Names are opaque validated types (`Package`, `TypeName`): `pkg"..."`/`theType"..."`/`typeName"..."`/ `method"..."`
+    * literals are checked at compile time (macros in `DslMacros`, Hearth-based, work on JVM/JS/Native);
     * `Package("...")`/`TypeName("...")` validate at runtime.
     *
-    * Additional entry points: `noClasses.should:` (inverted - `access` becomes a prohibition),
-    * `theClass[com.x.Foo].should:` (rule about one class - a macro, no `ClassTag` needed for concrete types), and
-    * `priority(Priority.HIGH).classes.should:`.
+    * Additional entry points: `noTypes.should:` (inverted - `access` becomes a prohibition),
+    * `theType[com.x.Foo].should:` (rule about one class - a macro, no `ClassTag` needed for concrete types), and
+    * `priority(Priority.HIGH).types.should:`.
     */
-  val classes: ClassesRoot = new ClassesRoot
+  val types: TypesRoot = new TypesRoot
 
-  /** Inverted entry point: `noClasses.should: in(p): access(q)` means "no class in p may access q" (ArchUnit's
-    * `noClasses()`).
+  /** Inverted entry point: `noTypes.should: in(p): access(q)` means "no class in p may access q" (ArchUnit's
+    * `noTypes()`).
     */
-  val noClasses: ClassesRoot = new ClassesRoot(invert = true)
+  val noTypes: TypesRoot = new TypesRoot(invert = true)
 
   /** Entry point and selector for a single class/type - the Scala replacement for Java's `Foo.class`:
-    * `theClass[com.x.Foo].should: ...` as a rule root, `access(theClass[com.x.Foo])` as a selector. It is a macro (no
-    * `ClassTag` needed): for a concrete `T` the model name is computed at compile time - primitives (`theClass[Int]`),
-    * arrays (`theClass[Array[String]]`) and objects map to their model names (`scala.Int`, `scala.Array`, ...), and
+    * `theType[com.x.Foo].should: ...` as a rule root, `access(theType[com.x.Foo])` as a selector. It is a macro (no
+    * `ClassTag` needed): for a concrete `T` the model name is computed at compile time - primitives (`theType[Int]`),
+    * arrays (`theType[Array[String]]`) and objects map to their model names (`scala.Int`, `scala.Array`, ...), and
     * opaque types keep their own name (unlike `ClassTag`, which erases them). If `T` contains abstract type parameters
-    * (e.g. `theClass[Foo[A]]` in a generic method), the name is resolved at runtime from a `ClassTag[T]` (add
-    * `using ClassTag[T]` there). The literal spelling is `theClass"com.x.Foo"`.
+    * (e.g. `theType[Foo[A]]` in a generic method), the name is resolved at runtime from a `ClassTag[T]` (add
+    * `using ClassTag[T]` there). The literal spelling is `theType"com.x.Foo"`.
     */
-  inline def theClass[T]: ClassRoot = ${ DslMacros.theClassImpl[T] }
+  inline def theType[T]: TypeRoot = ${ DslMacros.theClassImpl[T] }
 
-  /** Entry point to set the rule priority: `priority(Priority.HIGH).classes.should: ...`. */
+  /** Entry point to set the rule priority: `priority(Priority.HIGH).types.should: ...`. */
   def priority(p: Priority): PriorityRoot = new PriorityRoot(p)
 
   final class PriorityRoot(p: Priority):
-    def classes: ClassesRoot = new ClassesRoot(priority = p)
-    def noClasses: ClassesRoot = new ClassesRoot(invert = true, priority = p)
-    inline def theClass[T]: ClassRoot =
-      new ClassRoot(dsl.theClass[T].className, priority = p)
+    def types: TypesRoot = new TypesRoot(priority = p)
+    def noTypes: TypesRoot = new TypesRoot(invert = true, priority = p)
+    inline def theType[T]: TypeRoot =
+      new TypeRoot(dsl.theType[T].typeName, priority = p)
   end PriorityRoot
 
-  class ClassesRoot(
+  class TypesRoot(
       invert: Boolean = false,
-      className: Option[TypeName] = None,
+      typeName: Option[TypeName] = None,
       priority: Priority = Priority.MEDIUM
   ):
-    /** `classes in pkg"com.myapp..web"` - compile-time validated package pattern. Overloads share erasure,
-      * disambiguated with `@targetName`.
+    /** `types in pkg"com.myapp..web"` - compile-time validated package pattern. Overloads share erasure, disambiguated
+      * with `@targetName`.
       */
     @targetName("inPkg")
-    infix def in(p: Package): ClassSelector = ClassSelector.all.in(p)
+    infix def in(p: Package): TypeSelector = TypeSelector.all.in(p)
 
-    /** `classes in typeName"com.myapp.Foo"` - exact type by name. */
+    /** `types in typeName"com.myapp.Foo"` - exact type by name. */
     @targetName("inTypeName")
-    infix def in(t: TypeName): ClassSelector = ClassSelector.all.in(t)
+    infix def in(t: TypeName): TypeSelector = TypeSelector.all.in(t)
 
-    /** `classes in theClass[com.myapp.Foo]` / `classes in theClass"com.myapp.Foo"` - exact class from a root. */
-    infix def in(r: ClassesRoot): ClassSelector =
-      r.selectedClass.map(ClassSelector.all.in(_)).getOrElse(ClassSelector.all)
+    /** `types in theType[com.myapp.Foo]` / `types in theType"com.myapp.Foo"` - exact class from a root. */
+    infix def in(r: TypesRoot): TypeSelector =
+      r.selectedType.map(TypeSelector.all.in(_)).getOrElse(TypeSelector.all)
 
-    def that(p: ScalaClass => Boolean, predicateDescription: String): ClassSelector =
-      ClassSelector.all.that(p, predicateDescription)
+    def that(p: ScalaType => Boolean, predicateDescription: String): TypeSelector =
+      TypeSelector.all.that(p, predicateDescription)
 
-    /** The single class this root is restricted to, if any (`theClass[T]`). */
-    def selectedClass: Option[TypeName] = className
+    /** The single class this root is restricted to, if any (`theType[T]`). */
+    def selectedType: Option[TypeName] = typeName
 
-    def should(body: RuleScope ?=> Unit): ArchRule = RuleBuilder.build(body, invert, className, priority)
-  end ClassesRoot
+    def should(body: RuleScope ?=> Unit): ArchRule = RuleBuilder.build(body, invert, typeName, priority)
+  end TypesRoot
 
-  /** The root returned by `theClass[T]` / `theClass"..."`: usable as a rule root (`theClass[Foo].should: ...`), as a
-    * selector (`access(theClass[Foo])`, `classes in theClass[Foo]`), and - via `scala.Dynamic` - for member selection:
-    * `theClass[Foo].greet` is a validated [[MethodName]] `com.example.Foo.greet`.
+  /** The root returned by `theType[T]` / `theType"..."`: usable as a rule root (`theType[Foo].should: ...`), as a
+    * selector (`access(theType[Foo])`, `types in theType[Foo]`), and - via `scala.Dynamic` - for member selection:
+    * `theType[Foo].greet` is a validated [[MethodName]] `com.example.Foo.greet`.
     */
-  final class ClassRoot(val className: TypeName, priority: Priority = Priority.MEDIUM)
-      extends ClassesRoot(className = Some(className), priority = priority)
+  final class TypeRoot(val typeName: TypeName, priority: Priority = Priority.MEDIUM)
+      extends TypesRoot(typeName = Some(typeName), priority = priority)
       with scala.Dynamic:
-    def selectDynamic(name: String): MethodName = MethodName(s"${className.value}.$name")
+    def selectDynamic(name: String): MethodName = MethodName(s"${typeName.value}.$name")
     def applyDynamic(name: String)(args: Any*): Nothing =
       throw IllegalArgumentException(
-        s"theClass[${className.value}].$name(...) is not supported - use theClass[${className.value}].$name for the member reference"
+        s"theType[${typeName.value}].$name(...) is not supported - use theType[${typeName.value}].$name for the member reference"
       )
-  end ClassRoot
+  end TypeRoot
 
   // ---- DSL verbs, callable bare inside a `should` block (their `using RuleScope` is
   // ---- filled by the block's context function) ----
@@ -111,19 +111,19 @@ object dsl:
   /** Segment verb for one exact type: `in(typeName"com.myapp.Foo"): ...`. */
   @targetName("inTypeName")
   def in(t: TypeName)(body: RuleScope ?=> Unit)(using s: RuleScope): Unit =
-    s.inClassSegment(t)(body)
+    s.inTypeSegment(t)(body)
 
-  /** Segment verb for one exact class root: `in(theClass[com.myapp.Foo]): ...` / `in(theClass"com.myapp.Foo"): ...`. */
-  def in(r: ClassesRoot)(body: RuleScope ?=> Unit)(using s: RuleScope): Unit =
-    r.selectedClass.fold(())(t => s.inClassSegment(t)(body))
+  /** Segment verb for one exact class root: `in(theType[com.myapp.Foo]): ...` / `in(theType"com.myapp.Foo"): ...`. */
+  def in(r: TypesRoot)(body: RuleScope ?=> Unit)(using s: RuleScope): Unit =
+    r.selectedType.fold(())(t => s.inTypeSegment(t)(body))
 
-  def access(target: ClassSelector)(using s: RuleScope): Unit =
+  def access(target: TypeSelector)(using s: RuleScope): Unit =
     s.registerAccess(Directive(target, s.currentOriginKinds, s.currentOriginMember))
 
   def not(body: => Unit)(using s: RuleScope): Unit =
     s.negate(body)
 
-  def onlyBeAccessedBy(targets: ClassSelector*)(using s: RuleScope): Unit =
+  def onlyBeAccessedBy(targets: TypeSelector*)(using s: RuleScope): Unit =
     s.registerOnlyBeAccessedBy(targets.toList)
 
   /** Restricts access directives inside the block to dependencies originating from methods. */
@@ -147,7 +147,7 @@ object dsl:
     s.withOriginKinds(Set(MemberKind.Constructor, MemberKind.Method, MemberKind.Extension))(body)
 
   /** Restricts access directives inside the block to dependencies originating from one specific member, e.g.
-    * `method(theClass[WebController].handle): not(access(...))`.
+    * `method(theType[WebController].handle): not(access(...))`.
     */
   def method(m: MethodName)(body: RuleScope ?=> Unit)(using s: RuleScope): Unit =
     s.withOriginMember(m)(body)
@@ -156,28 +156,28 @@ object dsl:
     * touch this directly; they use the DSL verbs above.
     */
   trait RuleScope:
-    def classesRoot: ClassesRoot
+    def typesRoot: TypesRoot
     def currentOriginKinds: Set[MemberKind]
     def currentOriginMember: Option[MethodName]
     def withOriginMember(m: MethodName)(body: RuleScope ?=> Unit): Unit
     def inPackageSegment(pattern: Package)(body: RuleScope ?=> Unit): Unit
-    def inClassSegment(name: TypeName)(body: RuleScope ?=> Unit): Unit
+    def inTypeSegment(name: TypeName)(body: RuleScope ?=> Unit): Unit
     def registerAccess(d: Directive): Unit
-    def registerOnlyBeAccessedBy(targets: List[ClassSelector]): Unit
+    def registerOnlyBeAccessedBy(targets: List[TypeSelector]): Unit
     def negate(body: => Unit): Unit
     def withOriginKinds(kinds: Set[MemberKind])(body: RuleScope ?=> Unit): Unit
   end RuleScope
 
   // ---- compile-time validated name literals (Hearth-based macros, impls in DslMacros.scala) ----
   // `package"..."`/`class"..."` are not possible - `package` and `class` are Scala keywords and cannot be
-  // interpolator names - hence `pkg"..."`/`theClass"..."`.
+  // interpolator names - hence `pkg"..."`/`theType"..."`.
 
   extension (sc: StringContext)
     /** `pkg"com.myapp..web"` - a validated [[Package]] pattern; '..' is the wildcard. Compile error if malformed. */
     inline def pkg(args: Any*): Package = ${ DslMacros.pkgImpl('sc, 'args) }
 
-    /** `theClass"com.myapp.Foo"` - a validated [[ClassRoot]], same as `theClass[Foo]`. Compile error if malformed. */
-    inline def theClass(args: Any*): ClassRoot = ${ DslMacros.theClassLiteralImpl('sc, 'args) }
+    /** `theType"com.myapp.Foo"` - a validated [[TypeRoot]], same as `theType[Foo]`. Compile error if malformed. */
+    inline def theType(args: Any*): TypeRoot = ${ DslMacros.theClassLiteralImpl('sc, 'args) }
 
     /** `typeName"com.myapp.Foo"` - a validated [[TypeName]] (generic args allowed). Compile error if malformed. */
     inline def typeName(args: Any*): TypeName = ${ DslMacros.typeNameImpl('sc, 'args) }
@@ -201,17 +201,17 @@ private object RuleBuilder:
     body(using builder.scope)
     builder.toRule()
 
-final private class SegmentBuilder(val pattern: Option[Package], val className: Option[TypeName]):
+final private class SegmentBuilder(val pattern: Option[Package], val typeName: Option[TypeName]):
   val permissions = mutable.ListBuffer[Directive]()
   val prohibitions = mutable.ListBuffer[Directive]()
-  val onlyBeAccessedBy = mutable.ListBuffer[ClassSelector]()
+  val onlyBeAccessedBy = mutable.ListBuffer[TypeSelector]()
   var negating = false
   var checkReverse = false
   def hasDirectives: Boolean = permissions.nonEmpty || prohibitions.nonEmpty || checkReverse
   def toSpec: SegmentSpec =
     SegmentSpec(
       pattern,
-      className,
+      typeName,
       permissions.toList,
       prohibitions.toList,
       onlyBeAccessedBy.toList,
@@ -227,7 +227,7 @@ final private class Builder(invert: Boolean, rootClassName: Option[TypeName], pr
   private val segments = mutable.ListBuffer[SegmentBuilder]()
 
   val scope: RuleScope = new RuleScope:
-    def classesRoot: ClassesRoot = dsl.classes
+    def typesRoot: TypesRoot = dsl.types
     def currentOriginKinds: Set[MemberKind] = originStack.top
     def currentOriginMember: Option[MethodName] = memberStack.top
 
@@ -240,7 +240,7 @@ final private class Builder(invert: Boolean, rootClassName: Option[TypeName], pr
     def inPackageSegment(pattern: Package)(body: RuleScope ?=> Unit): Unit =
       pushSegment(SegmentBuilder(Some(pattern), None))(body)
 
-    def inClassSegment(name: TypeName)(body: RuleScope ?=> Unit): Unit =
+    def inTypeSegment(name: TypeName)(body: RuleScope ?=> Unit): Unit =
       pushSegment(SegmentBuilder(None, Some(name)))(body)
 
     def registerAccess(d: Directive): Unit =
@@ -249,7 +249,7 @@ final private class Builder(invert: Boolean, rootClassName: Option[TypeName], pr
       if prohibit then seg.prohibitions += d
       else seg.permissions += d
 
-    def registerOnlyBeAccessedBy(targets: List[ClassSelector]): Unit =
+    def registerOnlyBeAccessedBy(targets: List[TypeSelector]): Unit =
       stack.top.onlyBeAccessedBy ++= targets
       stack.top.checkReverse = true
 
@@ -272,6 +272,6 @@ final private class Builder(invert: Boolean, rootClassName: Option[TypeName], pr
   def toRule(): ArchRule =
     val all =
       (if root.hasDirectives then List(root) else Nil) ++ segments.toList
-    val desc = if invert then "no classes should" else "classes should"
+    val desc = if invert then "no types should" else "types should"
     Rules.segments(desc, all.map(_.toSpec), priority)
 end Builder

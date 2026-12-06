@@ -3,34 +3,34 @@ package arch4s.lang
 import arch4s.core.*
 
 class ArchRuleSetTest extends munit.FunSuite:
-  private def cls(pkg: String, name: String, deps: String*): ScalaClass =
-    val ref = ClassRef(s"$pkg.$name")
-    ScalaClass(
+  private def cls(pkg: String, name: String, deps: String*): ScalaType =
+    val ref = TypeRef(s"$pkg.$name")
+    ScalaType(
       ref,
       pkg,
       Set.empty,
       Nil,
       Nil,
       Nil,
-      deps.map(t => Dependency(ref, None, ClassRef(t), DepKind.Call)).toList
+      deps.map(t => Dependency(ref, None, TypeRef(t), DepKind.Call)).toList
     )
 
   private val web = cls("com.myapp.web", "WebController", "com.myapp.service.UserService")
   private val service = cls("com.myapp.service", "UserService")
   private val infra = cls("com.myapp.infra", "UserRepository")
-  private val model = ScalaClasses(List(web, service, infra))
+  private val model = ScalaTypes(List(web, service, infra))
 
-  private val noInfraFromWeb = (classes
+  private val noInfraFromWeb = (types
     .should:
       in(Package("com.myapp..web")):
-        not(access(classes in Package("com.myapp..infra")))
+        not(access(types in Package("com.myapp..infra")))
     )
     .named("no infra from web")
 
-  private val noServiceFromWeb = (classes
+  private val noServiceFromWeb = (types
     .should:
       in(Package("com.myapp..web")):
-        not(access(classes in Package("com.myapp..service")))
+        not(access(types in Package("com.myapp..service")))
     )
     .named("no service from web")
 
@@ -41,8 +41,8 @@ class ArchRuleSetTest extends munit.FunSuite:
 
   test("a single pass reports exactly which named rules were violated") {
     val badWeb =
-      web.copy(dependencies = List(Dependency(web.ref, None, ClassRef("com.myapp.infra.UserRepository"), DepKind.Call)))
-    val bad = ScalaClasses(List(badWeb, service, infra))
+      web.copy(dependencies = List(Dependency(web.ref, None, TypeRef("com.myapp.infra.UserRepository"), DepKind.Call)))
+    val bad = ScalaTypes(List(badWeb, service, infra))
     val suite = ArchRuleSet("app rules", noInfraFromWeb, noServiceFromWeb)
     val Left(failures) = suite.checkAllEither(bad)
     assertEquals(failures.ruleNames, List("no infra from web"))
@@ -55,20 +55,20 @@ class ArchRuleSetTest extends munit.FunSuite:
   }
 
   test("rules without a name fall back to their description in reports") {
-    val unnamed = classes.should:
+    val unnamed = types.should:
       in(Package("com.myapp..web")):
-        not(access(classes in Package("com.myapp..service")))
-    val bad = ScalaClasses(List(web, service, infra))
+        not(access(types in Package("com.myapp..service")))
+    val bad = ScalaTypes(List(web, service, infra))
     val suite = ArchRuleSet("set", unnamed)
     val err = intercept[Arch4sAssertionError](suite.checkAll(bad))
-    assert(err.getMessage.contains("classes in package 'com.myapp..web'"), err.getMessage)
+    assert(err.getMessage.contains("types in package 'com.myapp..web'"), err.getMessage)
   }
 
   test("an empty-should rule counts as a failure in the set unless allowed") {
-    val empty = (classes
+    val empty = (types
       .should:
         in(Package("com.nonexistent..")):
-          not(access(classes in Package("com.myapp..")))
+          not(access(types in Package("com.myapp..")))
       )
       .named("empty rule")
     val suite = ArchRuleSet("set", empty, noInfraFromWeb)

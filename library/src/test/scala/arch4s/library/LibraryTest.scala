@@ -4,12 +4,12 @@ import arch4s.core.*
 import arch4s.lang.Arch4sAssertionError
 
 class LibraryTest extends munit.FunSuite:
-  private def cls(pkg: String, name: String, deps: (String, DepKind)*): ScalaClass =
-    val ref = ClassRef(s"$pkg.$name")
-    ScalaClass(ref, pkg, Set.empty, Nil, Nil, Nil, deps.map((t, k) => Dependency(ref, None, ClassRef(t), k)).toList)
+  private def cls(pkg: String, name: String, deps: (String, DepKind)*): ScalaType =
+    val ref = TypeRef(s"$pkg.$name")
+    ScalaType(ref, pkg, Set.empty, Nil, Nil, Nil, deps.map((t, k) => Dependency(ref, None, TypeRef(t), k)).toList)
 
   test("noPackageCycles passes on an acyclic package graph") {
-    val model = ScalaClasses(
+    val model = ScalaTypes(
       List(
         cls("com.app.web", "Web", ("com.app.service.Svc", DepKind.Call)),
         cls("com.app.service", "Svc", ("com.app.infra.Repo", DepKind.Call)),
@@ -20,7 +20,7 @@ class LibraryTest extends munit.FunSuite:
   }
 
   test("noPackageCycles reports a concrete cycle") {
-    val model = ScalaClasses(
+    val model = ScalaTypes(
       List(
         cls("com.app.a", "A", ("com.app.b.B", DepKind.Call)),
         cls("com.app.b", "B", ("com.app.c.C", DepKind.Call)),
@@ -36,8 +36,8 @@ class LibraryTest extends munit.FunSuite:
     assert(err.getMessage.contains("->"))
   }
 
-  test("noPackageCycles detects a self-dependency between two classes of one package") {
-    val model = ScalaClasses(
+  test("noPackageCycles detects a self-dependency between two types of one package") {
+    val model = ScalaTypes(
       List(cls("com.app.a", "A", ("com.app.b.B", DepKind.Call)), cls("com.app.b", "B", ("com.app.a.A", DepKind.Call)))
     )
     val result = Slices.noPackageCycles().evaluate(model)
@@ -46,7 +46,7 @@ class LibraryTest extends munit.FunSuite:
 
   test("layeredArchitecture passes when layers only depend downwards") {
     import Architectures.*
-    val model = ScalaClasses(
+    val model = ScalaTypes(
       List(
         cls("com.app.web", "Web", ("com.app.service.Svc", DepKind.Call)),
         cls("com.app.service", "Svc", ("com.app.infra.Repo", DepKind.Call)),
@@ -63,7 +63,7 @@ class LibraryTest extends munit.FunSuite:
   test("layeredArchitecture fails when a lower layer depends on a higher one") {
     import Architectures.*
     val model =
-      ScalaClasses(List(cls("com.app.web", "Web"), cls("com.app.infra", "Repo", ("com.app.web.Web", DepKind.Call))))
+      ScalaTypes(List(cls("com.app.web", "Web"), cls("com.app.infra", "Repo", ("com.app.web.Web", DepKind.Call))))
     val rule = layeredArchitecture(Layer("web", Package("com.app..web")), Layer("infra", Package("com.app..infra")))
     val err = intercept[Arch4sAssertionError](rule.check(model))
     assert(err.getMessage.contains("com.app.infra.Repo"))

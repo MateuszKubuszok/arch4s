@@ -16,11 +16,11 @@ class NameInterpolatorTest extends munit.FunSuite:
     assert(PackagePattern.matches(pkg"..", "anything.at.all"))
   }
 
-  test("typeName\"...\", theClass\"...\" and method\"...\" produce validated names") {
+  test("typeName\"...\", theType\"...\" and method\"...\" produce validated names") {
     val c: TypeName = typeName"com.example.Foo"
     assertEquals(c.value, "com.example.Foo")
-    val cls: arch4s.lang.ClassRoot = theClass"com.example.Foo"
-    assertEquals(cls.className, c)
+    val cls: arch4s.lang.TypeRoot = theType"com.example.Foo"
+    assertEquals(cls.typeName, c)
     val m: MethodName = method"com.example.Foo.bar"
     assertEquals(m.value, "com.example.Foo.bar")
     assertEquals(method"bar".value, "bar")
@@ -36,12 +36,12 @@ class NameInterpolatorTest extends munit.FunSuite:
     assert(fails("""import arch4s.lang.*; val x = typeName"com.Foo!""""), "illegal char must be rejected")
     assert(fails("""import arch4s.lang.*; val x = method"foo bar""""), "space must be rejected")
     assert(
-      fails("""import arch4s.lang.*; val x = theClass"com..Foo""""),
-      "wildcard in theClass literal must be rejected"
+      fails("""import arch4s.lang.*; val x = theType"com..Foo""""),
+      "wildcard in theType literal must be rejected"
     )
     assert(
-      fails("""import arch4s.lang.*; val x = theClass"9bad.Foo""""),
-      "digit-leading theClass literal must be rejected"
+      fails("""import arch4s.lang.*; val x = theType"9bad.Foo""""),
+      "digit-leading theType literal must be rejected"
     )
     assert(
       fails("""import arch4s.lang.*; val s = "com.x"; val x = pkg"$s""""),
@@ -55,7 +55,7 @@ class NameInterpolatorTest extends munit.FunSuite:
     assert(compiles("""import arch4s.lang.*; val x = pkg"com.example..web""""))
     assert(compiles("""import arch4s.lang.*; val x = typeName"com.example.Foo""""))
     assert(compiles("""import arch4s.lang.*; val x = method"bar""""))
-    assert(compiles("""import arch4s.lang.*; val x = theClass"com.example.Foo""""))
+    assert(compiles("""import arch4s.lang.*; val x = theType"com.example.Foo""""))
   }
 
   test("compile error message mentions the offending literal") {

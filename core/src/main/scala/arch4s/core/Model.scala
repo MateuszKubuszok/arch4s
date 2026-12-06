@@ -5,7 +5,7 @@ final case class SourcePos(file: String, line: Int):
   def describe: String = s"$file:$line"
 end SourcePos
 
-enum ClassFlag:
+enum TypeFlag:
   case Trait, Abstract, Final, Case, Sealed, Enum, Object, Given
 
 enum MemberKind:
@@ -31,21 +31,21 @@ end DepKind
 final case class Member(
     name: String,
     kind: MemberKind,
-    owner: ClassRef,
+    owner: TypeRef,
     signature: String,
     returnType: Option[String] = None,
     parameterTypes: List[String] = Nil,
     flags: Set[MemberFlag] = Set.empty,
-    annotations: List[ClassRef] = Nil,
-    throwsClause: List[ClassRef] = Nil,
+    annotations: List[TypeRef] = Nil,
+    throwsClause: List[TypeRef] = Nil,
     pos: Option[SourcePos] = None
 )
 
 /** A directed dependency edge from a class (or one of its members) to a target class. */
 final case class Dependency(
-    origin: ClassRef,
+    origin: TypeRef,
     originMember: Option[String],
-    target: ClassRef,
+    target: TypeRef,
     kind: DepKind,
     pos: Option[SourcePos] = None
 )

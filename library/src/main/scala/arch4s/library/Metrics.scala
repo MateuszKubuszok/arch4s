@@ -1,6 +1,6 @@
 package arch4s.library
 
-import arch4s.core.ScalaClasses
+import arch4s.core.ScalaTypes
 
 /** Dependency metrics, a subset of ArchUnit's `library.metrics` (Lakos-style), computed over the class-level dependency
   * graph of the model.
@@ -8,7 +8,7 @@ import arch4s.core.ScalaClasses
 object Metrics:
 
   final case class LakosMetrics(
-      classes: Int,
+      types: Int,
       dependencies: Int,
       stronglyConnectedComponents: Int,
       /** Number of dependency edges that participate in at least one cycle. */
@@ -18,9 +18,9 @@ object Metrics:
   /** Computes Lakos-style metrics: node/edge counts, SCC count (Tarjan) and the number of edges inside cyclic strongly
     * connected components.
     */
-  def lakos(model: ScalaClasses): LakosMetrics =
-    val names = model.classes.map(_.ref.fullName).toSet
-    val edges = model.classes
+  def lakos(model: ScalaTypes): LakosMetrics =
+    val names = model.types.map(_.ref.fullName).toSet
+    val edges = model.types
       .flatMap(c => c.dependencies.map(d => (c.ref.fullName, d.target.fullName)))
       .filter { case (a, b) => a != b && names.contains(b) }
       .distinct
@@ -29,7 +29,7 @@ object Metrics:
     val allSccs = countSccs(graph, names)
     val cyclicSccs = sccs.map(_.toSet).toSet
     val cyclicEdges = edges.count { case (a, b) => cyclicSccs.exists(scc => scc(a) && scc(b)) }
-    LakosMetrics(model.classes.size, edges.size, allSccs, cyclicEdges)
+    LakosMetrics(model.types.size, edges.size, allSccs, cyclicEdges)
 
   private def countSccs(graph: Map[String, Set[String]], nodes: Set[String]): Int =
     // Tarjan SCC count

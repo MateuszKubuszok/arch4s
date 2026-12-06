@@ -2,8 +2,8 @@ package arch4s.lang
 
 import scala.quoted.*
 
-/** Macro implementations behind the DSL interpolators (`pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."`) and
-  * `theClass[T]`, all declared in `object dsl` (Dsl.scala). Built on Hearth's `MacroCommonsScala3` cake; the literal
+/** Macro implementations behind the DSL interpolators (`pkg"..."`, `theType"..."`, `typeName"..."`, `method"..."`) and
+  * `theType[T]`, all declared in `object dsl` (Dsl.scala). Built on Hearth's `MacroCommonsScala3` cake; the literal
   * validation rules live in `arch4s.core.NameValidation` and are shared with the runtime smart constructors.
   */
 final private[arch4s] class DslMacros(q: Quotes) extends hearth.MacroCommonsScala3(using q):
@@ -18,9 +18,9 @@ final private[arch4s] class DslMacros(q: Quotes) extends hearth.MacroCommonsScal
       case Right(lit) => '{ arch4s.core.Package.fromValidated(${ Expr(lit) }) }
       case Left(msg)  => report.errorAndAbort(msg, sc.asTerm.pos)
 
-  def theClassLiteralImpl(sc: Expr[StringContext], args: Expr[Seq[Any]]): Expr[ClassRoot] =
-    checked(sc, "theClass", arch4s.core.NameValidation.validateTypeName) match
-      case Right(lit) => '{ new ClassRoot(arch4s.core.TypeName.fromValidated(${ Expr(lit) })) }
+  def theClassLiteralImpl(sc: Expr[StringContext], args: Expr[Seq[Any]]): Expr[TypeRoot] =
+    checked(sc, "theType", arch4s.core.NameValidation.validateTypeName) match
+      case Right(lit) => '{ new TypeRoot(arch4s.core.TypeName.fromValidated(${ Expr(lit) })) }
       case Left(msg)  => report.errorAndAbort(msg, sc.asTerm.pos)
 
   def typeNameImpl(sc: Expr[StringContext], args: Expr[Seq[Any]]): Expr[arch4s.core.TypeName] =
@@ -33,34 +33,38 @@ final private[arch4s] class DslMacros(q: Quotes) extends hearth.MacroCommonsScal
       case Right(lit) => '{ arch4s.core.MethodName.fromValidated(${ Expr(lit) }) }
       case Left(msg)  => report.errorAndAbort(msg, sc.asTerm.pos)
 
-  // ---- theClass[T] ----
+  // ---- theType[T] ----
 
-  /** `theClass[T]`: for a concrete `T` the model name is computed at compile time (opaque types keep their own name -
+  /** `theType[T]`: for a concrete `T` the model name is computed at compile time (opaque types keep their own name -
     * unlike `ClassTag`, which erases them; primitives map to `scala.Int` etc.; arrays to `scala.Array`; objects to
-    * their module name). If `T` is an abstract type parameter (e.g. `theClass[A]` inside a generic method or a
+    * their module name). If `T` is an abstract type parameter (e.g. `theType[A]` inside a generic method or a
     * `foreach`-built rule collection), the name is resolved at runtime via Hearth's runtime-aware
     * `hearth.typename.TypeName[T]` (derived at the call site, so it even prints opaque types correctly) - the enclosing
-    * method needs a `using hearth.typename.TypeName[T]`. Applied types like `theClass[Foo[A]]` erase statically to
-    * `Foo` and need no given.
+    * method needs a `using hearth.typename.TypeName[T]`. Applied types like `theType[Foo[A]]` erase statically to `Foo`
+    * and need no given.
     */
-  def theClassImpl[T: Type]: Expr[ClassRoot] =
+  def theClassImpl[T: Type]: Expr[TypeRoot] =
     staticModelName(TypeRepr.of[T]) match
-      case Some(name) => '{ new ClassRoot(arch4s.core.TypeName.fromValidated(${ Expr(name) })) }
+      case Some(name) => '{ new TypeRoot(arch4s.core.TypeName.fromValidated(${ Expr(name) })) }
       case None       =>
         scala.quoted.Expr.summon[hearth.typename.TypeName[T]] match
           case Some(tn) =>
-            '{ new ClassRoot(arch4s.core.TypeName.fromRuntimePrint($tn.plainPrint)) }
+            '{ new TypeRoot(arch4s.core.TypeName.fromRuntimePrint($tn.plainPrint)) }
           case None =>
             val shown = TypeRepr.of[T].show
             report.errorAndAbort(
-              s"theClass[$shown]: the type is not concrete at this call site and no hearth.typename.TypeName is in scope - " +
-                s"add a `using hearth.typename.TypeName[$shown]` to the enclosing method (runtime-aware fallback), or use the theClass\"...\" literal"
+              s"theType[$shown]: the type is not concrete at this call site and no hearth.typename.TypeName is in scope - " +
+                s"add a `using hearth.typename.TypeName[$shown]` to the enclosing method (runtime-aware fallback), or use the theType\"...\" literal"
             )
 
   /** The dependency-model name of a type whose class is known at compile time (applied types erase their arguments,
     * like the model does), or None for abstract types - those take the runtime `ClassTag` fallback.
     */
   private def staticModelName(tpe0: TypeRepr): Option[String] =
+    tpe0 match
+      // an intersection has no single class; the model records each component separately, so take the left one
+      case AndType(l, _) => return staticModelName(l)
+      case _             =>
     val sym0 = tpe0.typeSymbol
     // check Opaque BEFORE dealias: dealiasing would erase the opaque type to its underlying class
     if sym0.exists && sym0.flags.is(Flags.Opaque) then Some(normalizeOpaque(sym0.fullName))
@@ -72,10 +76,12 @@ final private[arch4s] class DslMacros(q: Quotes) extends hearth.MacroCommonsScal
       else if sym.exists && sym.flags.is(Flags.Module) then Some(normalizeModule(sym.fullName))
       else tpe.classSymbol.filter(_.exists).map(s => normalizeModule(s.fullName))
 
-  /** `com.example.Outer$Inner$` -> `com.example.Outer.Inner`. */
+  /** `com.example.Outer$Inner$` -> `com.example.Outer.Inner` (same normalization as the importer's). */
   private def normalizeModule(fullName: String): String =
     val noModule = if fullName.endsWith("$") then fullName.dropRight(1) else fullName
-    noModule.replace('$', '.')
+    var out = noModule.replace("$.", ".").replace('$', '.')
+    while out.contains("..") do out = out.replace("..", ".")
+    out
 
   /** Opaque types owned by a module have names like `com.example.Ids$.UserId`; tasty-style is `com.example.Ids.UserId`.
     */
@@ -122,7 +128,7 @@ private[arch4s] object DslMacros:
   def pkgImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.Package] =
     new DslMacros(q).pkgImpl(sc, args)
 
-  def theClassLiteralImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[ClassRoot] =
+  def theClassLiteralImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[TypeRoot] =
     new DslMacros(q).theClassLiteralImpl(sc, args)
 
   def typeNameImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.TypeName] =
@@ -131,6 +137,6 @@ private[arch4s] object DslMacros:
   def methodImpl(sc: Expr[StringContext], args: Expr[Seq[Any]])(using q: Quotes): Expr[arch4s.core.MethodName] =
     new DslMacros(q).methodImpl(sc, args)
 
-  def theClassImpl[T: Type](using q: Quotes): Expr[ClassRoot] =
+  def theClassImpl[T: Type](using q: Quotes): Expr[TypeRoot] =
     new DslMacros(q).theClassImpl[T]
 end DslMacros

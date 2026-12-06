@@ -1,6 +1,6 @@
 package arch4s.lang
 
-import arch4s.core.{Dependency, MemberKind, ScalaClass, ScalaClasses}
+import arch4s.core.{Dependency, MemberKind, ScalaType, ScalaTypes}
 
 /** Programmatic rule construction: builds an [[ArchRule]] from a list of [[SegmentSpec]]s. The fluent DSL in
   * `arch4s.lang.Dsl` is sugar over this.
@@ -24,21 +24,21 @@ object Rules:
 
   private def evaluate(
       specs: List[SegmentSpec],
-      model: ScalaClasses,
+      model: ScalaTypes,
       description: String,
       priority: Priority
   ): EvaluationResult =
-    val considered = specs.map(s => model.classes.count(s.matches)).sum
+    val considered = specs.map(s => model.types.count(s.matches)).sum
     val violations = specs.flatMap { seg =>
-      model.classes.filter(seg.matches).flatMap { cls =>
+      model.types.filter(seg.matches).flatMap { cls =>
         // forward dependencies
         val fwd = cls.dependencies.flatMap { dep =>
           val origin = dep.originMember.fold(cls.name)(m => s"${cls.name}.$m")
           val targetView = model
             .byFullNameString(dep.target.fullName)
-            .orElse(Some(ScalaClass(dep.target, dep.target.packageName, Set.empty, Nil, Nil, Nil, Nil)))
+            .orElse(Some(ScalaType(dep.target, dep.target.packageName, Set.empty, Nil, Nil, Nil, Nil)))
           def matchesDirective(d: Directive): Boolean =
-            targetView.exists(t => d.target.matchesClass(t)) && originMatches(cls, dep, d)
+            targetView.exists(t => d.target.matchesType(t)) && originMatches(cls, dep, d)
           if seg.prohibitions.exists(matchesDirective) then
             List(
               (
@@ -69,7 +69,7 @@ object Rules:
         }
         // reverse dependencies: who accesses this class
         val rev = model.dependentsOf(cls).flatMap { dependent =>
-          if seg.checkReverse && !seg.onlyBeAccessedBy.exists(_.matchesClass(dependent)) then
+          if seg.checkReverse && !seg.onlyBeAccessedBy.exists(_.matchesType(dependent)) then
             val dep = dependent.dependencies.find(_.target == cls.ref)
             List(
               (
@@ -88,7 +88,7 @@ object Rules:
     }
     EvaluationResult(description, violations.distinctBy(_._1).map(_._2), considered)
 
-  private def originMatches(cls: ScalaClass, dep: Dependency, d: Directive): Boolean =
+  private def originMatches(cls: ScalaType, dep: Dependency, d: Directive): Boolean =
     val kindOk =
       d.originKinds.isEmpty || dep.originMember.exists(m =>
         cls.members.find(_.name == m).exists(mm => d.originKinds(mm.kind))

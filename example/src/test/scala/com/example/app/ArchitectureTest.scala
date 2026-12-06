@@ -11,7 +11,7 @@ import com.example.app.web.WebController
   * `-Darch4s.appClasses=<Compile/classDirectory>` set in build.sbt) and checked.
   */
 class ArchitectureTest extends munit.FunSuite:
-  val imported: ScalaClasses = TastyImporter.importSystemProperty("arch4s.appClasses")
+  val imported: ScalaTypes = TastyImporter.importSystemProperty("arch4s.appClasses")
 
   test("the example app is imported from tasty") {
     assert(imported.byFullName(typeName"com.example.app.web.WebController").isDefined)
@@ -25,9 +25,9 @@ class ArchitectureTest extends munit.FunSuite:
   }
 
   test("web layer does not access infra directly") {
-    val rule = classes.should:
+    val rule = types.should:
       in(pkg"com.example.app..web"):
-        not(access(classes in pkg"com.example.app..infra"))
+        not(access(types in pkg"com.example.app..infra"))
     rule.check(imported)
   }
 
@@ -45,83 +45,83 @@ class ArchitectureTest extends munit.FunSuite:
   }
 
   test("violations are reported with class, target and rule details") {
-    val rule = classes.should:
+    val rule = types.should:
       in(pkg"com.example.app..web"):
-        not(access(classes in pkg"com.example.app..service"))
+        not(access(types in pkg"com.example.app..service"))
     val err = intercept[Arch4sAssertionError](rule.check(imported))
     assert(err.getMessage.contains("com.example.app.web.WebController"), err.getMessage)
     assert(err.getMessage.contains("com.example.app.service.UserService"), err.getMessage)
   }
 
-  test("theClass[T] via ClassTag instead of Java's Foo.class: no web class may access the repository") {
-    val rule = classes.should:
+  test("theType[T] via ClassTag instead of Java's Foo.class: no web class may access the repository") {
+    val rule = types.should:
       in(pkg"com.example.app..web"):
-        not(access(theClass[com.example.app.infra.db.UserRepository]))
+        not(access(theType[com.example.app.infra.db.UserRepository]))
     rule.check(imported)
   }
 
-  test("theClass[T] via ClassTag: WebController must not access infra") {
-    val rule = theClass[WebController].should:
-      not(access(classes in pkg"com.example.app..infra"))
+  test("theType[T] via ClassTag: WebController must not access infra") {
+    val rule = theType[WebController].should:
+      not(access(types in pkg"com.example.app..infra"))
     rule.check(imported)
-    // theClass"..." literal spelling of the same rule root (compile-time validated)
-    theClass"com.example.app.web.WebController"
+    // theType"..." literal spelling of the same rule root (compile-time validated)
+    theType"com.example.app.web.WebController"
       .should:
-        not(access(classes in pkg"com.example.app..infra"))
+        not(access(types in pkg"com.example.app..infra"))
       .check(imported)
     // and a rule about the service via typeName"..." string literal
-    val serviceRule = classes.should:
+    val serviceRule = types.should:
       in(typeName"com.example.app.service.UserService"):
-        not(access(classes in pkg"com.example.app..web"))
+        not(access(types in pkg"com.example.app..web"))
     serviceRule.check(imported)
   }
 
-  test("theClass[T] as selector combined with `that` predicates") {
-    val rule = classes.should:
+  test("theType[T] as selector combined with `that` predicates") {
+    val rule = types.should:
       in(pkg"com.example.app..web"):
-        not(access((theClass[UserService]: ClassSelector).and(classes that (_.isFinal, "are final"))))
+        not(access((theType[UserService]: TypeSelector).and(types that (_.isFinal, "are final"))))
     rule.check(imported) // WebController is not final, so the and-selector matches nothing
   }
 
   test("no class dependency cycles") {
-    Slices.noClassCycles().check(imported)
-    Slices.noClassCycles(Some(pkg"com.example.app..")).check(imported)
+    Slices.noTypeCycles().check(imported)
+    Slices.noTypeCycles(Some(pkg"com.example.app..")).check(imported)
   }
 
   test("service layer is only accessed by the web layer") {
-    val rule = classes.should:
+    val rule = types.should:
       in(pkg"com.example.app..service"):
-        onlyBeAccessedBy(classes in pkg"com.example.app..web")
+        onlyBeAccessedBy(types in pkg"com.example.app..web")
     rule.check(imported)
     // claiming only infra may access the service fails, because web does
-    val wrong = classes.should:
+    val wrong = types.should:
       in(pkg"com.example.app..service"):
-        onlyBeAccessedBy(classes in pkg"com.example.app..infra")
+        onlyBeAccessedBy(types in pkg"com.example.app..infra")
     val err = intercept[Arch4sAssertionError](wrong.check(imported))
     assert(err.getMessage.contains("com.example.app.web.WebController"), err.getMessage)
   }
 
   test("member-level rule: methods of web must not access infra") {
-    val rule = classes.should:
+    val rule = types.should:
       in(pkg"com.example.app..web"):
         methods:
-          not(access(classes in pkg"com.example.app..infra"))
+          not(access(types in pkg"com.example.app..infra"))
     rule.check(imported)
   }
 
   test("named rules aggregated in a rule set: single pass, per-rule report") {
     val suite = ArchRuleSet(
       "example app rules",
-      (classes
+      (types
         .should:
           in(pkg"com.example.app..web"):
-            not(access(classes in pkg"com.example.app..infra"))
+            not(access(types in pkg"com.example.app..infra"))
         )
         .named("no infra from web"),
-      (classes
+      (types
         .should:
           in(pkg"com.example.app..infra"):
-            not(access(classes in pkg"com.example.app..service"))
+            not(access(types in pkg"com.example.app..service"))
         )
         .named("no service from infra"),
       Slices.noPackageCycles().named("no package cycles")
@@ -136,17 +136,17 @@ class ArchitectureTest extends munit.FunSuite:
 
   test("public API: @publicApi WebController is captured and not depending on @internal") {
     val web = imported.byFullName(typeName"com.example.app.web.WebController").get
-    assert(web.annotations.contains(ClassRef("arch4s.core.publicApi")), s"annotations: ${web.annotations}")
+    assert(web.annotations.contains(TypeRef("arch4s.core.publicApi")), s"annotations: ${web.annotations}")
     arch4s.library.PublicApi.noPublicApiDependsOnInternal.check(imported)
   }
 
   test("rules compose with and/or") {
-    val noInfraFromWeb = classes.should:
+    val noInfraFromWeb = types.should:
       in(pkg"com.example.app..web"):
-        not(access(classes in pkg"com.example.app..infra"))
-    val noServiceFromInfra = classes.should:
+        not(access(types in pkg"com.example.app..infra"))
+    val noServiceFromInfra = types.should:
       in(pkg"com.example.app..infra"):
-        not(access(classes in pkg"com.example.app..service"))
+        not(access(types in pkg"com.example.app..service"))
     noInfraFromWeb.and(noServiceFromInfra).and(Slices.noPackageCycles()).check(imported)
   }
 end ArchitectureTest

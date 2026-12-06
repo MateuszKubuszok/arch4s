@@ -1,19 +1,19 @@
 package arch4s.library
 
 import arch4s.core.Package
-import arch4s.lang.{ArchRule, ClassSelector, Directive, Rules, SegmentSpec}
+import arch4s.lang.{ArchRule, Directive, Rules, SegmentSpec, TypeSelector}
 
 /** Ready-made architecture styles, the equivalent of ArchUnit's `Architectures`. */
 object Architectures:
 
   final case class Layer(name: String, packagePattern: Package):
-    def selector: ClassSelector =
-      ClassSelector.all.in(packagePattern)
+    def selector: TypeSelector =
+      TypeSelector.all.in(packagePattern)
 
     def directive: Directive = Directive(selector)
 
-  /** Classic layered architecture: each layer may only depend on the layers below it (and on classes in its own
-    * package). Classes outside all layers are not checked.
+  /** Classic layered architecture: each layer may only depend on the layers below it (and on types in its own package).
+    * Classes outside all layers are not checked.
     *
     * {{{
     * val rule = layeredArchitecture(
@@ -36,9 +36,9 @@ object Architectures:
     *   - adapters may depend on domain and application
     */
   def onionArchitecture(domain: Package, application: Package, adapters: Package): ArchRule =
-    val d = ClassSelector.all.in(domain)
-    val a = ClassSelector.all.in(application)
-    val ad = ClassSelector.all.in(adapters)
+    val d = TypeSelector.all.in(domain)
+    val a = TypeSelector.all.in(application)
+    val ad = TypeSelector.all.in(adapters)
     Rules.segments(
       s"onion architecture: ${domain.value} -> ${application.value} -> ${adapters.value}",
       List(
@@ -61,9 +61,9 @@ object Architectures:
     *   - adapters may depend on domain and ports, and must not be accessed by anyone
     */
   def hexagonalArchitecture(domain: Package, ports: Package, adapters: Package): ArchRule =
-    val d = ClassSelector.all.in(domain)
-    val p = ClassSelector.all.in(ports)
-    val ad = ClassSelector.all.in(adapters)
+    val d = TypeSelector.all.in(domain)
+    val p = TypeSelector.all.in(ports)
+    val ad = TypeSelector.all.in(adapters)
     Rules.segments(
       s"hexagonal architecture: ports <- ${domain.value}, ports <- ${adapters.value}",
       List(

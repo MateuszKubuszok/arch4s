@@ -38,7 +38,7 @@ object ValidationErrors:
     if errors.isEmpty then None else Some(ValidationErrors(SortedSet.from(errors)))
 
 /** Validation rules for name literals, shared by the runtime smart constructors below and by the compile-time
-  * interpolators in `arch4s.lang` (`pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."`), so both reject exactly
+  * interpolators in `arch4s.lang` (`pkg"..."`, `theType"..."`, `typeName"..."`, `method"..."`), so both reject exactly
   * the same malformed names with the same structured errors.
   */
 object NameValidation:
@@ -140,7 +140,7 @@ object TypeName:
   extension (t: TypeName)
     def value: String = t
 
-    /** Compares against a raw full name coming from the model (e.g. `ClassRef.fullName`). */
+    /** Compares against a raw full name coming from the model (e.g. `TypeRef.fullName`). */
     def matchesFullName(fullName: String): Boolean = t.value == fullName
 
   def fromString(raw: String): Either[ValidationErrors, TypeName] =
@@ -155,9 +155,9 @@ object TypeName:
   /** Internal: used by the `typeName"..."` macro after compile-time validation. */
   def fromValidated(raw: String): TypeName = raw
 
-  /** From a runtime-printed type name (e.g. Hearth's `hearth.typename.TypeName[A].plainPrint`, used by the
-    * `theClass[A]` macro fallback for abstract type parameters): generic arguments are stripped (the model addresses
-    * erased classes: `List[Int]` -> `scala.collection.immutable.List`) and a trailing `.type` is removed (`Foo.type` ->
+  /** From a runtime-printed type name (e.g. Hearth's `hearth.typename.TypeName[A].plainPrint`, used by the `theType[A]`
+    * macro fallback for abstract type parameters): generic arguments are stripped (the model addresses erased types:
+    * `List[Int]` -> `scala.collection.immutable.List`) and a trailing `.type` is removed (`Foo.type` ->
     * `com.example.Foo`), then the result is validated like any runtime name.
     */
   def fromRuntimePrint(raw: String): TypeName =
@@ -179,14 +179,14 @@ object TypeName:
 
   /** From a `ClassTag` - the Scala replacement for Java's `Foo.class`: `TypeName.fromClassTag[Foo]`. Translates the JVM
     * binary name to the name used in the dependency model: primitives become `scala.*`, arrays become `scala.Array`, a
-    * trailing `$` (module class) is stripped and remaining `$` (nested classes) become `.`.
+    * trailing `$` (module class) is stripped and remaining `$` (nested types) become `.`.
     *
     * Note: `ClassTag` erases opaque types to their underlying runtime class, so for an `opaque type UserId = String`
     * use `typeName"com.example.UserId"` / `TypeName("...")` instead.
     */
   def fromClassTag[T](using ct: ClassTag[T]): TypeName =
     val rc = ct.runtimeClass
-    // Class.isArray is platform-safe (Scala Native names array classes differently than the JVM "[..." form)
+    // Class.isArray is platform-safe (Scala Native names array types differently than the JVM "[..." form)
     val modelName =
       if rc.isArray then "scala.Array"
       else primitives.getOrElse(rc.getName, rc.getName)

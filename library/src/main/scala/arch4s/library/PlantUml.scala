@@ -1,6 +1,6 @@
 package arch4s.library
 
-import arch4s.core.{Package, PackagePattern, ScalaClasses}
+import arch4s.core.{Package, PackagePattern, ScalaTypes}
 import arch4s.lang.{ArchRule, EvaluationResult, Violation}
 
 /** PlantUML-style dependency diagrams, a minimal equivalent of ArchUnit's PlantUML support.
@@ -36,7 +36,7 @@ object PlantUml:
     ArchRule(
       description,
       model =>
-        val deps = model.classes
+        val deps = model.types
           .flatMap(c => c.dependencies.map(d => (c.packageName, d.target.packageName)))
           .filter { case (a, b) => a != b && model.packages.contains(b) }
           .distinct
@@ -45,6 +45,6 @@ object PlantUml:
             edges.exists { case (f, t) => PackagePattern.matches(f, a) && PackagePattern.matches(t, b) }
           }
           .map { case (a, b) => Violation(s"package '$a' depends on package '$b', which the diagram does not allow") }
-        EvaluationResult(description, violations, model.classes.size)
+        EvaluationResult(description, violations, model.types.size)
     )
 end PlantUml

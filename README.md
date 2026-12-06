@@ -41,10 +41,10 @@ class ArchitectureTest extends munit.FunSuite:
   val imported = TastyImporter.importSystemProperty().inPackage(pkg"com.myapp..")
 
   test("web layer does not access infra directly") {
-    val rule = classes.should:
+    val rule = types.should:
       in(pkg"com.myapp..web"):
-        not(access(classes in pkg"com.myapp..infra"))
-        access(classes in pkg"com.myapp..service")
+        not(access(types in pkg"com.myapp..infra"))
+        access(types in pkg"com.myapp..service")
     rule.check(imported)
   }
 
@@ -58,31 +58,31 @@ class ArchitectureTest extends munit.FunSuite:
 E.g.:
 
 ```
-Architecture rule violated: classes should
-  classes in package 'com.myapp..web':
-    not access classes in package 'com.myapp..infra'
+Architecture rule violated: types should
+  types in package 'com.myapp..web':
+    not access types in package 'com.myapp..infra'
   - com.myapp.web.WebController.run calls com.myapp.infra.db.UserRepository (.../WebController.scala:8)
 ```
 
 ## The DSL
 
-`classes.should:` takes a **context function**, so the block reads braceless without `_.` lambdas; the verbs
+`types.should:` takes a **context function**, so the block reads braceless without `_.` lambdas; the verbs
 `in`, `access`, `not` are resolved through its `using RuleScope` parameter:
 
 ```scala
-val rule = classes.should:
-  in(pkg"com.myapp..web"):                       // segment: classes in this package
-    not(access(classes in pkg"com.myapp..infra"))  // prohibition
-    access(classes in pkg"com.myapp..service")     // permission ("may only access")
+val rule = types.should:
+  in(pkg"com.myapp..web"):                       // segment: types in this package
+    not(access(types in pkg"com.myapp..infra"))  // prohibition
+    access(types in pkg"com.myapp..service")     // permission ("may only access")
 ```
 
-Semantics per segment: a dependency to a prohibited target is a violation (prohibitions also match classes
+Semantics per segment: a dependency to a prohibited target is a violation (prohibitions also match types
 outside the imported model, so "no `java.util.logging`" works); if a segment has permissions, dependencies to
-imported classes outside the segment's own package must match one of them. Rules compose with `.and`/`.or`;
-a rule is a plain function `ScalaClasses => EvaluationResult` (`ArchRule(description, evaluate)`), so
-`rule.evaluate.andThen(...)` and `rule(classes)` work too.
+imported types outside the segment's own package must match one of them. Rules compose with `.and`/`.or`;
+a rule is a plain function `ScalaTypes => EvaluationResult` (`ArchRule(description, evaluate)`), so
+`rule.evaluate.andThen(...)` and `rule(types)` work too.
 
-### Compile-time validated names: `pkg"..."`, `theClass"..."`, `typeName"..."`, `method"..."`
+### Compile-time validated names: `pkg"..."`, `theType"..."`, `typeName"..."`, `method"..."`
 
 Selectors and segments take **opaque, validated name types** instead of raw strings. The interpolators in
 `arch4s.lang` (implemented with [Hearth](https://github.com/kubuszok/hearth), cross-published for JVM/JS/Native)
@@ -90,10 +90,10 @@ check the literal at **compile time** — a malformed name is a compile error, n
 nothing at runtime:
 
 ```scala
-classes in pkg"com.myapp..web"              // Package: '..' wildcard allowed
-classes in theClass"com.myapp.web.Foo"      // same as theClass[com.myapp.web.Foo] - a ClassRoot
-classes in typeName"com.myapp.web.Foo"      // TypeName: exact type (generic args allowed)
-classes in typeName"scala.List[scala.Int]"  // -> the erased class scala.collection.immutable.List in the model
+types in pkg"com.myapp..web"              // Package: '..' wildcard allowed
+types in theType"com.myapp.web.Foo"      // same as theType[com.myapp.web.Foo] - a TypeRoot
+types in typeName"com.myapp.web.Foo"      // TypeName: exact type (generic args allowed)
+types in typeName"scala.List[scala.Int]"  // -> the erased class scala.collection.immutable.List in the model
 method"com.myapp.web.Foo.run"               // MethodName
 ```
 
@@ -101,8 +101,8 @@ method"com.myapp.web.Foo.run"               // MethodName
 interpolator names.) Outside macro-enabled code, `Package("...")`/`TypeName("...")` construct the same
 validated values at runtime.
 
-A single `import arch4s.lang.*` is the whole DSL, on every platform: `theClass[Foo]` (macro) and
-`theClass"..."` (literal) — and likewise `method(...)` / `method"..."` — coexist as overloads declared in the
+A single `import arch4s.lang.*` is the whole DSL, on every platform: `theType[Foo]` (macro) and
+`theType"..."` (literal) — and likewise `method(...)` / `method"..."` — coexist as overloads declared in the
 same `dsl` object. Validation failures are structured: `fromString` returns
 `Either[ValidationErrors, _]` where `ValidationErrors` is a non-empty `SortedSet` of the `NameError` enum
 (`Empty`, `TripleDot`, `InvalidSegment(segment)`, `WildcardNotAllowed`) - match on structure, not on message strings.
@@ -111,65 +111,65 @@ same `dsl` object. Validation failures are structured: `fromString` returns
 package ending in `web` (`com.myapp.app.web`, ...) — zero or more segments in between. `pkg"com.myapp..web"`
 accepts `..` explicitly and rejects malformed patterns like `com.myapp...web`.
 
-### No `Foo.class` — one name: `theClass`
+### No `Foo.class` — one name: `theType`
 
-Where Java ArchUnit passes `WebController.class`, use `theClass` — a macro, so no `ClassTag` is needed.
-`theClass[Foo]` computes the model name at **compile time** from the type itself: primitives map to
+Where Java ArchUnit passes `WebController.class`, use `theType` — a macro, so no `ClassTag` is needed.
+`theType[Foo]` computes the model name at **compile time** from the type itself: primitives map to
 `scala.Int` etc., arrays to `scala.Array`, objects to their module name, and opaque types keep their own
 name (a `ClassTag` would erase `opaque type UserId = String` to `java.lang.String`). If the type contains
-a bare abstract type parameter — e.g. `theClass[A]` inside a generic method or a `foreach`-built rule
-collection (`theClass[Foo[A]]` still erases statically to `Foo`) — the name is resolved at **runtime** from
+a bare abstract type parameter — e.g. `theType[A]` inside a generic method or a `foreach`-built rule
+collection (`theType[Foo[A]]` still erases statically to `Foo`) — the name is resolved at **runtime** from
 Hearth's runtime-aware `hearth.typename.TypeName[T]`, derived at the call site: add
 `using hearth.typename.TypeName[T]` to the enclosing method. Unlike `ClassTag`, this also prints opaque types
-correctly (`theClass[A]` with `A = UserId` yields `...UserId`, not the erased underlying class). The literal spelling `theClass"com.myapp.Foo"` is validated at compile
-time. Both produce a `ClassRoot`, usable as a rule root, as a selector, and — via `scala.Dynamic` — for
+correctly (`theType[A]` with `A = UserId` yields `...UserId`, not the erased underlying class). The literal spelling `theType"com.myapp.Foo"` is validated at compile
+time. Both produce a `TypeRoot`, usable as a rule root, as a selector, and — via `scala.Dynamic` — for
 member selection:
 
 ```scala
-theClass[com.myapp.web.WebController].should: ...        // rule about one class
-theClass"com.myapp.web.WebController".should: ...        // same, by validated name
-access(theClass[com.myapp.infra.db.UserRepository])      // selector for one class
-classes in theClass[com.myapp.web.WebController]         // selector inside `classes in ...`
-method(theClass[WebController].handle):                  // only dependencies from that member
-  not(access(classes in pkg"com.myapp..infra"))
+theType[com.myapp.web.WebController].should: ...        // rule about one class
+theType"com.myapp.web.WebController".should: ...        // same, by validated name
+access(theType[com.myapp.infra.db.UserRepository])      // selector for one class
+types in theType[com.myapp.web.WebController]         // selector inside `types in ...`
+method(theType[WebController].handle):                  // only dependencies from that member
+  not(access(types in pkg"com.myapp..infra"))
 ```
 
-`theClass[Foo].handle` yields a validated `MethodName` (`com.myapp.web.WebController.handle`) — the member name
+`theType[Foo].handle` yields a validated `MethodName` (`com.myapp.web.WebController.handle`) — the member name
 is not checked against the imported model at compile time (that would require reading TASTy in the macro), so a
 typo simply matches no dependencies at check time.
 
-Primitives, arrays and objects are translated to their model names: `theClass[Int]` -> `scala.Int`,
-`theClass[Array[String]]` -> `scala.Array`, `theClass[Foo.type]` -> `com.example.Foo`. Opaque types keep their
-own name (`theClass[UserId]` -> `com.example.UserId`, since the macro sees the opaque alias where `ClassTag`
+Primitives, arrays and objects are translated to their model names: `theType[Int]` -> `scala.Int`,
+`theType[Array[String]]` -> `scala.Array`, `theType[Foo.type]` -> `com.example.Foo`. Opaque types keep their
+own name (`theType[UserId]` -> `com.example.UserId`, since the macro sees the opaque alias where `ClassTag`
 would erase it to the underlying class); the importer records opaque types as their own dependency targets,
 not dealiased.
 
 ### More entry points and verbs
 
 ```scala
-noClasses.should:                       // inverted: `access` becomes a prohibition
+noTypes.should:                       // inverted: `access` becomes a prohibition
   in(pkg"com.myapp..web"):
-    access(classes in pkg"com.myapp..infra")
+    access(types in pkg"com.myapp..infra")
 
-theClass[com.myapp.web.WebController].should:   // rule about a single class (macro)
-  not(access(classes in pkg"com.myapp..infra"))
+theType[com.myapp.web.WebController].should:   // rule about a single class (macro)
+  not(access(types in pkg"com.myapp..infra"))
 
-priority(Priority.HIGH).classes.should: ...       // priorities order violations in reports
+priority(Priority.HIGH).types.should: ...       // priorities order violations in reports
 
-classes.should:
+types.should:
   in(pkg"com.myapp..domain"):
-    onlyBeAccessedBy(classes in pkg"com.myapp..service")  // reverse-dependency rule
+    onlyBeAccessedBy(types in pkg"com.myapp..service")  // reverse-dependency rule
 
-classes.should:
+types.should:
   in(pkg"com.myapp..web"):
     methods:                                // or fields / members / codeUnits
-      not(access(classes in pkg"com.myapp..infra"))
+      not(access(types in pkg"com.myapp..infra"))
 ```
 
 Selectors also support `that(predicate, description)`, `and`, `or`, `annotatedWith`, `haveNameMatching`,
-`withFlag` — e.g. `classes that (_.isCaseClass, "are case classes")`.
+`withFlag` — e.g. `types that (_.isCaseClass, "are case classes")`.
 
-`rule.allowEmptyShould` permits a rule that matched zero classes (ArchUnit's `AllowEmptyShould`);
+`rule.allowEmptyShould` permits a rule that matched zero types (ArchUnit's `AllowEmptyShould`);
 `rule.asPriority(p)` / `rule.as("description")` adjust an existing rule.
 
 ### Named rules and rule sets
@@ -189,16 +189,16 @@ suite.checkAllEither(imported)  // Either[RuleFailures, Unit] - structured: fail
 
 ### `@publicApi` / `@internal`
 
-`arch4s.core.publicApi` / `arch4s.core.internal` annotations (captured by the importer on classes and members)
+`arch4s.core.publicApi` / `arch4s.core.internal` annotations (captured by the importer on types and members)
 are checked by `arch4s.library.PublicApi` rules: `noPublicApiDependsOnInternal` (public API must not depend on
-internal code) and `internalOnlyAccessedBy(pkg"...")` (internal classes only accessed from allowed packages).
+internal code) and `internalOnlyAccessedBy(pkg"...")` (internal types only accessed from allowed packages).
 
 ## Library rules
 
 - `Architectures.layeredArchitecture(Layer("web", "com.myapp..web"), ...)` — each layer may only depend on
   layers below it; `Architectures.onionArchitecture(domain, application, adapters)` and
   `Architectures.hexagonalArchitecture(domain, ports, adapters)` are ready-made styles.
-- `Slices.noPackageCycles(pattern)` / `Slices.noClassCycles(packagePattern)` — Tarjan SCC over the
+- `Slices.noPackageCycles(pattern)` / `Slices.noTypeCycles(packagePattern)` — Tarjan SCC over the
   package/class dependency graph; reports one concrete cycle per cyclic group (`a -> b -> c -> a`).
 - `Freeze.freeze(rule, store)` — ArchUnit's freezing rule: violations already in a `ViolationStore`
   (e.g. `TextFileViolationStore` on the JVM) are tolerated, only new ones fail. `Freeze.writeStore`
@@ -207,7 +207,7 @@ internal code) and `internalOnlyAccessedBy(pkg"...")` (internal classes only acc
   `A --> B` line in the diagram.
 - `Metrics.lakos(model)` — class/edge counts, SCC count and cyclic-edge count.
 - `Modules.noCyclicModuleDependencies(annotation)` — modules defined by a marker annotation must not
-  form cycles (`Modules.modulesByAnnotation` rolls classes up to modules).
+  form cycles (`Modules.modulesByAnnotation` rolls types up to modules).
 - `GeneralCodingRules.noJavaUtilLogging` / `noJodaTime` / `noGenericExceptions`.
 - `PublicApi.noPublicApiDependsOnInternal` / `PublicApi.internalOnlyAccessedBy(pkg"...")` - `@publicApi`/
   `@internal` checks (annotations from `arch4s.core`).
@@ -216,8 +216,8 @@ internal code) and `internalOnlyAccessedBy(pkg"...")` (internal classes only acc
 
 | Module | Contents | Platforms |
 |---|---|---|
-| `arch4s-core` | backend-agnostic model: `ScalaClasses`, `ScalaClass`, `Member`, `Dependency`, `PackagePattern`, opaque name types (`Package`, `TypeName`, `MethodName`) + structured `NameError` validation | JVM, JS, Native |
-| `arch4s-lang` | `ArchRule`, `EvaluationResult`, `Violation`, the DSL incl. compile-time validated interpolators `pkg"..."`/`theClass"..."`/`typeName"..."`/`method"..."` and the `theClass[T]` macro (Hearth-based) | JVM, JS, Native |
+| `arch4s-core` | backend-agnostic model: `ScalaTypes`, `ScalaType`, `Member`, `Dependency`, `PackagePattern`, opaque name types (`Package`, `TypeName`, `MethodName`) + structured `NameError` validation | JVM, JS, Native |
+| `arch4s-lang` | `ArchRule`, `EvaluationResult`, `Violation`, the DSL incl. compile-time validated interpolators `pkg"..."`/`theType"..."`/`typeName"..."`/`method"..."` and the `theType[T]` macro (Hearth-based) | JVM, JS, Native |
 | `arch4s-library` | `Architectures`, `Slices`, `Freeze`, `PlantUml`, `Metrics`, `Modules`, `GeneralCodingRules` | JVM, JS, Native |
 | `arch4s-importer` | `TastyImporter` (TASTy → model via `scala3-tasty-inspector`; needs `scala3-compiler` at runtime) | JVM only |
 | `arch4s-example` | demo app + munit architecture tests over its own `.tasty` | JVM only |
@@ -243,13 +243,13 @@ Covered, mapping to ArchUnit's API:
 
 - **Import**: `TastyImporter` with `ImportOptions` filters (jars/tests/packages/path segments) — instead of
   `ClassFileImporter` + `ImportOptions`, TASTy files are inspected.
-- **Model**: classes with flags/annotations/parents, members with signatures and `@throws` clauses, and
+- **Model**: types with flags/annotations/parents, members with signatures and `@throws` clauses, and
   typed dependency edges (including `instanceof`) with `file:line` positions.
-- **Lang**: `classes`/`noClasses`/`theClass`, `in(pkg"...")` segments (compile-time validated in `arch4s.lang`
+- **Lang**: `types`/`noTypes`/`theType`, `in(pkg"...")` segments (compile-time validated in `arch4s.lang`
   itself), `access`/`not` (permissions and
   prohibitions), `onlyBeAccessedBy` (reverse dependencies), member-level verbs (`methods`, `fields`,
   `members`, `codeUnits`), selector predicates (`that`, `annotatedWith`, `haveNameMatching`, `withFlag`),
-  single-class selection via the `theClass[T]` macro (root and selector, instead of Java's `Foo.class`),
+  single-class selection via the `theType[T]` macro (root and selector, instead of Java's `Foo.class`),
   rule composition (`and`/`or`/`as`), `priority`, `allowEmptyShould`, optional rule names (`named`) and
   aggregated verification via `ArchRuleSet.checkAll`/`checkAllEither` (per-rule failure report), plus
   `checkEither` for non-throwing single-rule checks.

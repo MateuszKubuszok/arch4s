@@ -4,57 +4,57 @@ import arch4s.core.*
 import arch4s.lang.{Arch4sAssertionError, ArchRule}
 
 class RulesGapsTest extends munit.FunSuite:
-  private def cls(pkg: String, name: String, deps: String*): ScalaClass =
-    val ref = ClassRef(s"$pkg.$name")
-    ScalaClass(
+  private def cls(pkg: String, name: String, deps: String*): ScalaType =
+    val ref = TypeRef(s"$pkg.$name")
+    ScalaType(
       ref,
       pkg,
       Set.empty,
       Nil,
       Nil,
       Nil,
-      deps.map(t => Dependency(ref, None, ClassRef(t), DepKind.Call)).toList
+      deps.map(t => Dependency(ref, None, TypeRef(t), DepKind.Call)).toList
     )
 
-  private def annotatedCls(pkg: String, name: String, ann: String, deps: String*): ScalaClass =
-    val ref = ClassRef(s"$pkg.$name")
-    ScalaClass(
+  private def annotatedCls(pkg: String, name: String, ann: String, deps: String*): ScalaType =
+    val ref = TypeRef(s"$pkg.$name")
+    ScalaType(
       ref,
       pkg,
       Set.empty,
-      List(ClassRef(ann)),
+      List(TypeRef(ann)),
       Nil,
       Nil,
-      deps.map(t => Dependency(ref, None, ClassRef(t), DepKind.Call)).toList
+      deps.map(t => Dependency(ref, None, TypeRef(t), DepKind.Call)).toList
     )
 
-  // ---- Slices.noClassCycles ----
+  // ---- Slices.noTypeCycles ----
 
-  test("noClassCycles passes on an acyclic class graph") {
-    val model = ScalaClasses(
+  test("noTypeCycles passes on an acyclic class graph") {
+    val model = ScalaTypes(
       List(cls("com.app.a", "A", "com.app.b.B"), cls("com.app.b", "B", "com.app.c.C"), cls("com.app.c", "C"))
     )
-    Slices.noClassCycles().check(model)
-    Slices.noClassCycles(Some(Package("com.app.."))).check(model)
+    Slices.noTypeCycles().check(model)
+    Slices.noTypeCycles(Some(Package("com.app.."))).check(model)
   }
 
-  test("noClassCycles reports a concrete class cycle") {
-    val model = ScalaClasses(List(cls("com.app.a", "A", "com.app.b.B"), cls("com.app.b", "B", "com.app.a.A")))
-    val err = intercept[Arch4sAssertionError](Slices.noClassCycles().check(model))
+  test("noTypeCycles reports a concrete class cycle") {
+    val model = ScalaTypes(List(cls("com.app.a", "A", "com.app.b.B"), cls("com.app.b", "B", "com.app.a.A")))
+    val err = intercept[Arch4sAssertionError](Slices.noTypeCycles().check(model))
     assert(err.getMessage.contains("class dependency cycle"), err.getMessage)
     assert(err.getMessage.contains("com.app.a.A") && err.getMessage.contains("com.app.b.B"), err.getMessage)
   }
 
   // ---- Architectures: onion / hexagonal ----
 
-  private def onionModel(rogue: Boolean): ScalaClasses =
+  private def onionModel(rogue: Boolean): ScalaTypes =
     val base = List(
       cls("com.app.domain", "User"),
       cls("com.app.application", "UserService", "com.app.domain.User"),
       cls("com.app.adapters", "WebAdapter", "com.app.application.UserService", "com.app.domain.User")
     )
     val extra = if rogue then List(cls("com.app.rogue", "Rogue", "com.app.domain.User")) else Nil
-    ScalaClasses(base ++ extra)
+    ScalaTypes(base ++ extra)
 
   test("onionArchitecture passes for a conforming model") {
     Architectures
@@ -79,7 +79,7 @@ class RulesGapsTest extends munit.FunSuite:
       Package("com.app..ports"),
       Package("com.app..adapters")
     )
-    val good = ScalaClasses(
+    val good = ScalaTypes(
       List(
         cls("com.app.domain", "User", "com.app.ports.UserPort"),
         cls("com.app.ports", "UserPort"),
@@ -88,9 +88,9 @@ class RulesGapsTest extends munit.FunSuite:
       )
     )
     rule.check(good)
-    val bad = ScalaClasses(good.classes.map {
+    val bad = ScalaTypes(good.types.map {
       case c if c.simpleName == "Web" =>
-        c.copy(dependencies = List(Dependency(c.ref, None, ClassRef("com.app.adapters.JdbcAdapter"), DepKind.Call)))
+        c.copy(dependencies = List(Dependency(c.ref, None, TypeRef("com.app.adapters.JdbcAdapter"), DepKind.Call)))
       case c => c
     })
     val err = intercept[Arch4sAssertionError](rule.check(bad))
@@ -105,16 +105,16 @@ class RulesGapsTest extends munit.FunSuite:
       var data: Set[String] = Set.empty
       def load(): Set[String] = data
       def save(keys: Set[String]): Unit = data = keys
-    val rule = arch4s.lang.classes.should:
+    val rule = arch4s.lang.types.should:
       arch4s.lang.in(Package("com.app..a")):
-        arch4s.lang.not(arch4s.lang.access(arch4s.lang.classes in Package("com.app..")))
-    val model1 = ScalaClasses(List(cls("com.app.a", "A", "com.app.b.B"), cls("com.app.b", "B")))
+        arch4s.lang.not(arch4s.lang.access(arch4s.lang.types in Package("com.app..")))
+    val model1 = ScalaTypes(List(cls("com.app.a", "A", "com.app.b.B"), cls("com.app.b", "B")))
     // store the current violation, then the frozen rule passes
     Freeze.writeStore(rule, model1, store)
     assert(store.load().nonEmpty)
     Freeze.freeze(rule, store).check(model1)
     // a new violation (A -> C) is not frozen and fails
-    val model2 = ScalaClasses(
+    val model2 = ScalaTypes(
       List(cls("com.app.a", "A", "com.app.b.B", "com.app.c.C"), cls("com.app.b", "B"), cls("com.app.c", "C"))
     )
     val err = intercept[Arch4sAssertionError](Freeze.freeze(rule, store).check(model2))
@@ -144,7 +144,7 @@ class RulesGapsTest extends munit.FunSuite:
       com.app.service --> com.app.infra
       """
     val rule = PlantUml.checkDependencies(diagram)
-    val good = ScalaClasses(
+    val good = ScalaTypes(
       List(
         cls("com.app.web", "Web", "com.app.service.Svc"),
         cls("com.app.service", "Svc", "com.app.infra.Repo"),
@@ -152,9 +152,9 @@ class RulesGapsTest extends munit.FunSuite:
       )
     )
     rule.check(good)
-    val bad = ScalaClasses(good.classes.map {
+    val bad = ScalaTypes(good.types.map {
       case c if c.simpleName == "Web" =>
-        c.copy(dependencies = c.dependencies :+ Dependency(c.ref, None, ClassRef("com.app.infra.Repo"), DepKind.Call))
+        c.copy(dependencies = c.dependencies :+ Dependency(c.ref, None, TypeRef("com.app.infra.Repo"), DepKind.Call))
       case c => c
     })
     val err = intercept[Arch4sAssertionError](rule.check(bad))
@@ -164,8 +164,8 @@ class RulesGapsTest extends munit.FunSuite:
 
   // ---- Metrics ----
 
-  test("Metrics.lakos counts classes, edges, SCCs and cyclic edges") {
-    val model = ScalaClasses(
+  test("Metrics.lakos counts types, edges, SCCs and cyclic edges") {
+    val model = ScalaTypes(
       List(
         cls("com.app.a", "A", "com.app.b.B"),
         cls("com.app.b", "B", "com.app.c.C"),
@@ -174,7 +174,7 @@ class RulesGapsTest extends munit.FunSuite:
       )
     )
     val m = Metrics.lakos(model)
-    assertEquals(m.classes, 4)
+    assertEquals(m.types, 4)
     assertEquals(m.dependencies, 3)
     assertEquals(m.stronglyConnectedComponents, 2) // {A,B,C} + {D}
     assertEquals(m.cyclicDependencies, 3)
@@ -182,8 +182,8 @@ class RulesGapsTest extends munit.FunSuite:
 
   // ---- Modules ----
 
-  test("Modules.modulesByAnnotation groups classes by the annotated package") {
-    val model = ScalaClasses(
+  test("Modules.modulesByAnnotation groups types by the annotated package") {
+    val model = ScalaTypes(
       List(
         annotatedCls("com.app.m1", "M1", "com.app.ModuleMarker"),
         cls("com.app.m1.sub", "A", "com.app.m2.B"),
@@ -200,7 +200,7 @@ class RulesGapsTest extends munit.FunSuite:
   }
 
   test("Modules.noCyclicModuleDependencies reports module cycles") {
-    val acyclic = ScalaClasses(
+    val acyclic = ScalaTypes(
       List(
         annotatedCls("com.app.m1", "M1", "com.app.ModuleMarker", "com.app.m2.B"),
         annotatedCls("com.app.m2", "M2", "com.app.ModuleMarker"),
@@ -208,7 +208,7 @@ class RulesGapsTest extends munit.FunSuite:
       )
     )
     Modules.noCyclicModuleDependencies(TypeName("com.app.ModuleMarker")).check(acyclic)
-    val cyclic = ScalaClasses(
+    val cyclic = ScalaTypes(
       List(
         annotatedCls("com.app.m1", "M1", "com.app.ModuleMarker", "com.app.m2.B"),
         annotatedCls("com.app.m2", "M2", "com.app.ModuleMarker", "com.app.m1.M1"),
@@ -225,20 +225,20 @@ class RulesGapsTest extends munit.FunSuite:
   // ---- GeneralCodingRules ----
 
   test("GeneralCodingRules.noJavaUtilLogging fails on java.util.logging usage") {
-    val clean = ScalaClasses(List(cls("com.app.a", "A", "com.app.b.B"), cls("com.app.b", "B")))
+    val clean = ScalaTypes(List(cls("com.app.a", "A", "com.app.b.B"), cls("com.app.b", "B")))
     GeneralCodingRules.noJavaUtilLogging.check(clean)
-    val dirty = ScalaClasses(List(cls("com.app.a", "A", "java.util.logging.Logger"), cls("com.app.b", "B")))
+    val dirty = ScalaTypes(List(cls("com.app.a", "A", "java.util.logging.Logger"), cls("com.app.b", "B")))
     val err = intercept[Arch4sAssertionError](GeneralCodingRules.noJavaUtilLogging.check(dirty))
     assert(err.getMessage.contains("java.util.logging.Logger"), err.getMessage)
   }
 
   test("GeneralCodingRules.noGenericExceptions fails on java.lang.Exception references") {
-    val dirty = ScalaClasses(List(cls("com.app.a", "A", "java.lang.Exception")))
+    val dirty = ScalaTypes(List(cls("com.app.a", "A", "java.lang.Exception")))
     val err = intercept[Arch4sAssertionError](GeneralCodingRules.noGenericExceptions.check(dirty))
     assert(err.getMessage.contains("java.lang.Exception"), err.getMessage)
     GeneralCodingRules.noGenericExceptions.check(
-      ScalaClasses(List(cls("com.app.a", "A", "com.app.b.B"), cls("com.app.b", "B")))
+      ScalaTypes(List(cls("com.app.a", "A", "com.app.b.B"), cls("com.app.b", "B")))
     )
-    GeneralCodingRules.noJodaTime.check(ScalaClasses(List(cls("com.app.a", "A"))))
+    GeneralCodingRules.noJodaTime.check(ScalaTypes(List(cls("com.app.a", "A"))))
   }
 end RulesGapsTest

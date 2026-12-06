@@ -1,6 +1,6 @@
 package arch4s.library
 
-import arch4s.core.ScalaClasses
+import arch4s.core.ScalaTypes
 import arch4s.lang.{ArchRule, EvaluationResult, Violation}
 
 /** A store of known (frozen) violations, the equivalent of ArchUnit's `ViolationStore`. */
@@ -17,8 +17,8 @@ object Freeze:
   def freeze(rule: ArchRule, store: ViolationStore): ArchRule =
     ArchRule(
       s"(frozen) ${rule.description}",
-      classes =>
-        val result = rule.evaluate(classes)
+      types =>
+        val result = rule.evaluate(types)
         val frozen = store.load()
         result.copy(violations = result.violations.filterNot(v => frozen(v.key)))
       ,
@@ -27,6 +27,6 @@ object Freeze:
     )
 
   /** Re-generates the store: evaluates `rule` and writes all current violation keys to `store`. */
-  def writeStore(rule: ArchRule, classes: ScalaClasses, store: ViolationStore): Unit =
-    store.save(rule.evaluate(classes).violations.map(_.key).toSet)
+  def writeStore(rule: ArchRule, types: ScalaTypes, store: ViolationStore): Unit =
+    store.save(rule.evaluate(types).violations.map(_.key).toSet)
 end Freeze
